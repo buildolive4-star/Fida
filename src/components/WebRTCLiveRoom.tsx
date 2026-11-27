@@ -627,6 +627,8 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
               ref={videoRef}
               autoPlay
               playsInline
+              disablePictureInPicture
+              onContextMenu={(e) => e.preventDefault()}
               muted={mode === 'host'}
               className="w-full h-full object-cover"
             />

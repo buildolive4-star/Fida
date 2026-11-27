@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ScreenGuard } from './components/ScreenGuard';
 import {
   BottomNavBar,
   MainHeader,
@@ -133,16 +134,17 @@ const AppRouter: React.FC = () => {
 
   if (isAdminScreen) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[#F6F1F4]">
+      <div className="min-h-[100dvh] w-full bg-[#F6F1F4] ifda-protected-surface">
         <main className="min-h-[100dvh] w-full flex flex-col">{renderScreen()}</main>
         <ToastBanner />
+        <ScreenGuard />
       </div>
     );
   }
 
   return (
     <div
-      className={`min-h-[100dvh] w-full transition-all duration-300 ${
+      className={`min-h-[100dvh] w-full transition-all duration-300 ifda-protected-surface ${
         settings.mobileFrameMode
           ? 'bg-[#ECE5EA] lg:py-6 lg:px-4 flex justify-center items-start'
           : 'bg-[#F6F1F4]'
@@ -169,6 +171,9 @@ const AppRouter: React.FC = () => {
 
         {/* Non-blocking Toast Feedback */}
         <ToastBanner />
+
+        {/* Screenshot & Screen Recording Protection Layer */}
+        <ScreenGuard />
       </div>
     </div>
   );

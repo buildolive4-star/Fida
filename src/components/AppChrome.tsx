@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
+import { ASSETS } from '../data/mockData';
 import { BottomTabId, ScreenId } from '../types/app';
 
 export const SafeImage: React.FC<{
@@ -66,24 +67,14 @@ export const SafeImage: React.FC<{
 };
 
 export const IfdaLogoMark: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
-  <div className="flex items-center gap-2 shrink-0">
-    <div className="relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#A50050] text-white shadow-sm shrink-0">
-      <svg
-        viewBox="0 0 36 36"
-        className="w-6 h-6"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <path
-          d="M18 5C14.5 5 12 7.5 12 10.5C12 13 14 14.5 16 15.8L11 29H25L20 15.8C22 14.5 24 13 24 10.5C24 7.5 21.5 5 18 5Z"
-          stroke="#F8DDEB"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-        <path d="M13.5 19.5H22.5" stroke="#D4A017" strokeWidth="1.8" strokeLinecap="round" />
-        <circle cx="18" cy="10" r="1.8" fill="#D4A017" />
-      </svg>
+  <div className="flex items-center gap-2.5 shrink-0">
+    <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-[#0B090C] border border-[#D4A017]/55 shadow-sm shrink-0">
+      <img
+        src={ASSETS.APP_LOGO}
+        alt="IFDA Logo"
+        draggable={false}
+        className="w-full h-full object-cover"
+      />
     </div>
     <div className="leading-none">
       <div className="flex items-baseline gap-1.5">

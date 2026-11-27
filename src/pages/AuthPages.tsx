@@ -8,7 +8,7 @@ import {
   Lock,
   Mail,
   Phone,
-  Sparkles,
+  ShieldCheck,
   User,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -18,80 +18,227 @@ import { FIREBASE_AUTH_PROVIDERS_URL } from '../firebase';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 
 /* ============================================================
-   SCREEN 1: SPLASH SCREEN
+   SCREEN 1: ANIMATED WELCOME INTERFACE (SPLASH SCREEN)
 ============================================================ */
 export const SplashScreen: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, firebaseUser, adminRole } = useApp();
+  const [autoSkipped, setAutoSkipped] = useState(false);
+  const tapTimesRef = useRef<number[]>([]);
 
   useEffect(() => {
+    if (autoSkipped) return;
     const t = window.setTimeout(() => {
       navigate('home');
-    }, 2200);
+    }, 4200);
     return () => window.clearTimeout(t);
-  }, [navigate]);
+  }, [navigate, autoSkipped]);
+
+  const handleLogoTap = () => {
+    const now = Date.now();
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    tapTimesRef.current = recent;
+    if (recent.length >= 5) {
+      tapTimesRef.current = [];
+      setAutoSkipped(true);
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+    }
+  };
+
+  const enterApp = (target: 'home' | 'login') => {
+    setAutoSkipped(true);
+    navigate(target);
+  };
 
   return (
-    <div className="relative min-h-[82vh] flex flex-col items-center justify-between overflow-hidden bg-[#181818] text-white p-6">
+    <div className="relative min-h-[100dvh] flex flex-col justify-between overflow-hidden bg-[#0B090C] text-white px-6 py-7 sm:px-10 sm:py-9 select-none">
+      {/* Subtle Atelier Studio Photography Backdrop */}
       <SafeImage
         src={ASSETS.HERO_3}
-        alt="IFDA Fashion Studio"
-        className="absolute inset-0 w-full h-full object-cover opacity-35"
+        alt="IFDA Couture Atelier"
+        className="absolute inset-0 w-full h-full object-cover opacity-20 scale-105"
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-[#A50050]/85 via-[#4A0024]/85 to-[#12040B]/95" />
 
-      <div className="relative z-10 w-full flex justify-end">
+      {/* Deep Obsidian & Gold Vignette Scrim */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 34%, rgba(212, 160, 23, 0.20) 0%, rgba(165, 0, 80, 0.16) 36%, rgba(11, 9, 12, 0.96) 76%)',
+        }}
+      />
+
+      {/* Delicate Couture Corner Hairlines */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-4 sm:inset-6 border border-[#D4A017]/20 rounded-[26px]"
+      />
+
+      {/* Top Row: Quiet Editorial Line + Skip */}
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full flex items-center justify-between"
+      >
+        <span className="text-[11px] font-medium tracking-[0.18em] uppercase text-[#E6C873]/85">
+          New Delhi · Est. IFDA
+        </span>
         <button
           type="button"
-          onClick={() => navigate('home')}
-          className="text-xs font-medium text-white/80 hover:text-white px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-sm"
+          onClick={() => enterApp('home')}
+          className="min-h-[40px] px-3.5 text-xs font-semibold text-white/80 hover:text-white transition-colors"
         >
           Skip →
         </button>
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, scale: 0.92 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.55 }}
-        className="relative z-10 flex flex-col items-center text-center"
-      >
-        <div className="w-20 h-20 rounded-2xl bg-white shadow-2xl flex items-center justify-center mb-5 border-2 border-[#D4A017]/50">
-          <svg viewBox="0 0 36 36" className="w-12 h-12" fill="none">
-            <path
-              d="M18 5C14.5 5 12 7.5 12 10.5C12 13 14 14.5 16 15.8L11 29H25L20 15.8C22 14.5 24 13 24 10.5C24 7.5 21.5 5 18 5Z"
-              stroke="#A50050"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <path d="M13.5 19.5H22.5" stroke="#D4A017" strokeWidth="2.2" strokeLinecap="round" />
-            <circle cx="18" cy="10" r="2" fill="#D4A017" />
-          </svg>
-        </div>
-
-        <h1 className="text-4xl font-extrabold tracking-tight text-white">IFDA</h1>
-        <p className="text-[11px] font-semibold tracking-[0.22em] text-[#F8DDEB] uppercase mt-1.5">
-          INSTITUTE OF FASHION DESIGN &amp; ART
-        </p>
-        <div className="h-[1px] w-16 bg-[#D4A017] my-4" />
-        <p className="text-sm font-medium text-white/90 tracking-wide">
-          Learn • Create • Design • Inspire
-        </p>
       </motion.div>
 
-      <div className="relative z-10 w-full max-w-xs flex flex-col items-center gap-3 pb-4">
-        <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+      {/* Center Focal Anchor: Official Gold & Black IFDA Emblem + Editorial Welcome */}
+      <div className="relative z-10 flex flex-col items-center text-center my-auto py-6 max-w-md mx-auto">
+        {/* Animated Halo Ring */}
+        <div className="relative mb-7">
           <motion.div
-            initial={{ x: '-100%' }}
-            animate={{ x: '0%' }}
-            transition={{ duration: 2.0, ease: 'easeInOut' }}
-            className="h-full w-full bg-gradient-to-r from-[#D4A017] via-[#F8DDEB] to-white rounded-full"
+            initial={{ opacity: 0, scale: 0.72 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+            aria-hidden="true"
+            className="absolute -inset-4 rounded-[36px] border border-[#D4A017]/25"
           />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.84 }}
+            animate={{ opacity: 0.65, scale: 1.06 }}
+            transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+            aria-hidden="true"
+            className="absolute -inset-6 rounded-[44px] bg-[#D4A017]/15 blur-2xl"
+          />
+
+          <motion.button
+            type="button"
+            onClick={handleLogoTap}
+            aria-label="IFDA Official Emblem"
+            initial={{ opacity: 0, scale: 0.8, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+            className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-[28px] overflow-hidden bg-black border-2 border-[#D4A017]/80 shadow-[0_20px_60px_rgba(212,160,23,0.28)] focus:outline-none active:scale-[0.98] transition-transform"
+          >
+            <img
+              src={ASSETS.APP_LOGO}
+              alt="IFDA – Institute of Fashion Design & Art"
+              draggable={false}
+              className="w-full h-full object-cover"
+            />
+            {/* Metallic Diagonal Sheen */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-ifda-sheen"
+            />
+          </motion.button>
         </div>
-        <p className="text-[11px] text-white/75 flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[#D4A017]" />
-          Loading IFDA Student Portal...
-        </p>
+
+        {/* Welcome Headline */}
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="text-xs font-semibold tracking-[0.26em] uppercase text-[#E6C873]"
+        >
+          Welcome to
+        </motion.p>
+
+        <motion.h1
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.36, ease: [0.16, 1, 0.3, 1] }}
+          className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-white mt-1.5 [text-wrap:balance]"
+        >
+          IFDA Fashion Atelier
+        </motion.h1>
+
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.48, ease: [0.16, 1, 0.3, 1] }}
+          className="text-[11px] sm:text-xs font-medium tracking-[0.18em] uppercase text-white/75 mt-2"
+        >
+          Institute of Fashion Design &amp; Art
+        </motion.p>
+
+        {/* Animated Gold Rule */}
+        <motion.div
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          transition={{ duration: 0.65, delay: 0.58, ease: [0.16, 1, 0.3, 1] }}
+          className="h-[1px] w-24 bg-gradient-to-r from-transparent via-[#D4A017] to-transparent my-5 origin-center"
+        />
+
+        {/* Clean Unboxed Discipline Motto */}
+        <motion.p
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.68, ease: [0.16, 1, 0.3, 1] }}
+          className="text-sm font-medium text-white/90 tracking-wide"
+        >
+          Learn · Create · Design · Inspire
+        </motion.p>
+
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.55, delay: 0.82 }}
+          className="text-xs text-white/60 mt-2.5 flex items-center justify-center gap-2 flex-wrap"
+        >
+          <span>Live Courses</span>
+          <span aria-hidden="true">·</span>
+          <span>WebRTC Studio</span>
+          <span aria-hidden="true">·</span>
+          <span>Verified Certificates</span>
+        </motion.p>
       </div>
+
+      {/* Bottom Thumb-Zone Action Bar + Sleek Auto-Progress */}
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, delay: 0.72, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-sm mx-auto space-y-3 pb-2"
+      >
+        <button
+          type="button"
+          onClick={() => enterApp('home')}
+          className="w-full min-h-[48px] py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A50050] via-[#B80A5E] to-[#A50050] hover:brightness-110 text-white text-sm font-semibold shadow-[0_12px_32px_rgba(165,0,80,0.4)] border border-[#D4A017]/35 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+        >
+          <span>Enter IFDA Portal</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+
+        {!firebaseUser && (
+          <button
+            type="button"
+            onClick={() => enterApp('login')}
+            className="w-full min-h-[46px] py-3 px-6 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-white/90 text-xs sm:text-sm font-semibold border border-white/15 transition active:scale-[0.98]"
+          >
+            Student Sign In
+          </button>
+        )}
+
+        {/* Slim Gold Progress Bar */}
+        <div className="pt-2 space-y-2">
+          <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 4.0, ease: 'linear' }}
+              className="h-full w-full origin-left bg-gradient-to-r from-[#D4A017] via-[#F7DF99] to-white"
+            />
+          </div>
+          <p className="text-[10.5px] text-white/55 flex items-center justify-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#D4A017]" />
+            <span>Protected Official IFDA Student Portal</span>
+          </p>
+        </div>
+      </motion.div>
     </div>
   );
 };

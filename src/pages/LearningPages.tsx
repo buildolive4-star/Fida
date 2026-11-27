@@ -460,6 +460,9 @@ export const LessonVideoPlayerPage: React.FC = () => {
             key={media.url}
             src={media.url}
             controls
+            controlsList="nodownload"
+            disablePictureInPicture
+            onContextMenu={(e) => e.preventDefault()}
             playsInline
             poster={course.image}
             className="w-full h-full object-contain bg-black"
@@ -721,6 +724,9 @@ export const LiveClassesPage: React.FC = () => {
               key={recMedia.url}
               src={recMedia.url}
               controls
+              controlsList="nodownload"
+              disablePictureInPicture
+              onContextMenu={(e) => e.preventDefault()}
               playsInline
               poster={watchingRecording.thumbnail}
               className="w-full h-full object-contain bg-black"

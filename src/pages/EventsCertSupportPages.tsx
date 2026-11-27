@@ -564,11 +564,15 @@ export const CertificatePreviewPage: React.FC = () => {
 
       <div className="px-4 py-6 max-w-2xl mx-auto space-y-4">
         {/* Premium Gold & Magenta Framed Certificate */}
-        <div className="bg-white rounded-2xl p-3 sm:p-5 shadow-xl border-2 border-[#D4A017]/60">
+        <div className="printable-certificate bg-white rounded-2xl p-3 sm:p-5 shadow-xl border-2 border-[#D4A017]/60">
           <div className="border-[3px] border-double border-[#A50050]/70 rounded-xl p-5 sm:p-8 text-center relative bg-gradient-to-b from-[#FFFDF9] via-white to-[#FFF7FB]">
             {/* Institute Crest */}
-            <div className="w-14 h-14 mx-auto rounded-xl bg-[#A50050] text-white flex items-center justify-center shadow-md mb-3">
-              <Award className="w-8 h-8 text-[#D4A017]" />
+            <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden bg-black border-2 border-[#D4A017]/75 shadow-md mb-3">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg`}
+                alt="IFDA Crest"
+                className="w-full h-full object-cover"
+              />
             </div>
 
             <p className="text-xl font-extrabold tracking-tight text-[#A50050]">IFDA</p>

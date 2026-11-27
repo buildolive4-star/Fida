@@ -348,7 +348,7 @@ function isUserVerifiedInApp(user: FirebaseUser): boolean {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [history, setHistory] = useState<RouteState[]>([{ screen: 'home' }]);
+  const [history, setHistory] = useState<RouteState[]>([{ screen: 'splash' }]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 

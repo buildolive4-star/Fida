@@ -43,6 +43,101 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Apply Official IFDA App Logo & Splash Assets
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          logo_path = "public/assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg"
+          res_root = "android/app/src/main/res"
+          logo = Image.open(logo_path).convert("RGBA")
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          for folder, (legacy_px, fg_px) in densities.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+
+              # Standard square launcher icon
+              sq = logo.resize((legacy_px, legacy_px), Image.Resampling.LANCZOS)
+              sq.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+
+              # Circular launcher icon
+              mask = Image.new("L", (legacy_px, legacy_px), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, legacy_px - 1, legacy_px - 1), fill=255)
+              rnd = Image.new("RGBA", (legacy_px, legacy_px), (0, 0, 0, 0))
+              rnd.paste(sq, (0, 0), mask)
+              rnd.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+              # Adaptive icon foreground (72% safe-zone centered on transparent canvas)
+              fg = Image.new("RGBA", (fg_px, fg_px), (0, 0, 0, 0))
+              inner = int(fg_px * 0.72)
+              resized = logo.resize((inner, inner), Image.Resampling.LANCZOS)
+              offset = (fg_px - inner) // 2
+              fg.paste(resized, (offset, offset), resized)
+              fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          # Match adaptive icon background to black-gold IFDA emblem
+          values_dir = os.path.join(res_root, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B090C</color>\n</resources>\n')
+
+          # Replace Capacitor default splash screens with dark obsidian + centered IFDA emblem
+          for root, _, files in os.walk(res_root):
+              for fname in files:
+                  if fname == "splash.png":
+                      sp_path = os.path.join(root, fname)
+                      try:
+                          with Image.open(sp_path) as orig:
+                              w, h = orig.size
+                      except Exception:
+                          w, h = 1080, 1920
+                      canvas = Image.new("RGBA", (w, h), (11, 9, 12, 255))
+                      badge_size = max(120, int(min(w, h) * 0.34))
+                      badge = logo.resize((badge_size, badge_size), Image.Resampling.LANCZOS)
+                      canvas.paste(badge, ((w - badge_size) // 2, (h - badge_size) // 2), badge)
+                      canvas.convert("RGB").save(sp_path, "PNG")
+          print("Applied IFDA launcher icons and splash screens successfully.")
+          PY
+
+      - name: Enable Native Android Screenshot & Screen Recording Prevention (FLAG_SECURE)
+        run: |
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          echo "Patching $MAIN_ACT with FLAG_SECURE"
+          cat > "$MAIN_ACT" <<'EOF'
+          package com.ifda.studentapp;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setFlags(
+                      WindowManager.LayoutParams.FLAG_SECURE,
+                      WindowManager.LayoutParams.FLAG_SECURE
+                  );
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+              }
+          }
+          EOF
+
       - name: Build installable Android APK
         run: |
           cd android

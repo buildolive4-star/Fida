@@ -19,6 +19,7 @@ import {
 const asset = (relPath: string) => `${import.meta.env.BASE_URL}${relPath}`;
 
 export const ASSETS = {
+  APP_LOGO: asset('assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg'),
   HERO_1: asset('src/assets/images/hero_admission_studio_1795767213982.jpg'),
   HERO_2: asset('src/assets/images/hero_atelier_design_1795767215085.jpg'),
   HERO_3: asset('src/assets/images/hero_couture_showcase_1795767215249.jpg'),
