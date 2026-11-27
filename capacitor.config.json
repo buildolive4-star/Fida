@@ -1,0 +1,8 @@
+{
+  "appId": "com.ifda.studentapp",
+  "appName": "IFDA Student",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
