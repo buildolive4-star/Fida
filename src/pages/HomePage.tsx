@@ -11,13 +11,13 @@ import {
   Trophy,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { COURSES, EVENTS, HERO_SLIDES } from '../data/mockData';
+import { HERO_SLIDES } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/AppChrome';
 import { ScreenId } from '../types/app';
 
 export const HomePage: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, courses, events } = useApp();
   const [slideIndex, setSlideIndex] = useState(0);
 
   // Automatic 3-second infinite loop carousel across the 3 hero slides
@@ -29,8 +29,9 @@ export const HomePage: React.FC = () => {
   }, []);
 
   const activeSlide = HERO_SLIDES[slideIndex];
-  const homeCourses = COURSES.filter((c) => c.featuredOnHome).slice(0, 6);
-  const featuredEvent = EVENTS.find((e) => e.featuredOnHome) || EVENTS[0];
+  const featuredList = courses.filter((c) => c.featuredOnHome);
+  const homeCourses = (featuredList.length > 0 ? featuredList : courses).slice(0, 6);
+  const featuredEvent = events.find((e) => e.featuredOnHome) || events[0];
 
   const quickFeatures: {
     label: string;
@@ -240,59 +241,61 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* SECTION 6: UPCOMING EVENT BANNER (BLACK & GOLD FASHION RUNWAY) */}
-      <section className="px-3 sm:px-5 pt-3">
-        <div
-          onClick={() => navigate('event-details', { eventId: featuredEvent.id })}
-          className="relative cursor-pointer group overflow-hidden rounded-2xl bg-[#0A0809] border border-[#D4A017]/35 shadow-[0_8px_24px_rgba(0,0,0,0.22)] min-h-[168px] sm:min-h-[225px] flex items-center"
-        >
-          {/* Runway Photo Positioned Right */}
-          <SafeImage
-            src={featuredEvent.banner}
-            alt={featuredEvent.name}
-            className="absolute inset-0 w-full h-full object-cover object-right group-hover:scale-[1.03] transition-transform duration-500"
-          />
+      {featuredEvent && (
+        <section className="px-3 sm:px-5 pt-3">
+          <div
+            onClick={() => navigate('event-details', { eventId: featuredEvent.id })}
+            className="relative cursor-pointer group overflow-hidden rounded-2xl bg-[#0A0809] border border-[#D4A017]/35 shadow-[0_8px_24px_rgba(0,0,0,0.22)] min-h-[168px] sm:min-h-[225px] flex items-center"
+          >
+            {/* Runway Photo Positioned Right */}
+            <SafeImage
+              src={featuredEvent.banner}
+              alt={featuredEvent.name}
+              className="absolute inset-0 w-full h-full object-cover object-right group-hover:scale-[1.03] transition-transform duration-500"
+            />
 
-          {/* Solid velvet black scrim across left half to cleanly showcase golden text without image clash */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090708] via-[#090708]/95 via-[48%] to-black/15" />
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-[#D4A017] via-[#F7D774] to-[#A50050]" />
+            {/* Solid velvet black scrim across left half to cleanly showcase golden text without image clash */}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#090708] via-[#090708]/95 via-[48%] to-black/15" />
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-[#D4A017] via-[#F7D774] to-[#A50050]" />
 
-          {/* Left Event Details */}
-          <div className="relative z-10 p-4 sm:p-7 max-w-[62%] sm:max-w-[56%]">
-            <p className="text-[10.5px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#D4A017]">
-              Upcoming Event
-            </p>
-            <h2 className="font-serif text-[21px] sm:text-[32px] font-bold text-white leading-tight mt-0.5 tracking-wide">
-              {featuredEvent.name}
-            </h2>
+            {/* Left Event Details */}
+            <div className="relative z-10 p-4 sm:p-7 max-w-[62%] sm:max-w-[56%]">
+              <p className="text-[10.5px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#D4A017]">
+                Upcoming Event
+              </p>
+              <h2 className="font-serif text-[21px] sm:text-[32px] font-bold text-white leading-tight mt-0.5 tracking-wide">
+                {featuredEvent.name}
+              </h2>
 
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-sm text-white/90 font-medium">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-[#D4A017]" />
-                {featuredEvent.date}
-              </span>
-              <span className="text-[#D4A017]/60" aria-hidden="true">
-                •
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-[#D4A017]" />
-                {featuredEvent.location}
-              </span>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-sm text-white/90 font-medium">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5 text-[#D4A017]" />
+                  {featuredEvent.date}
+                </span>
+                <span className="text-[#D4A017]/60" aria-hidden="true">
+                  •
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#D4A017]" />
+                  {featuredEvent.location}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate('event-details', { eventId: featuredEvent.id });
+                }}
+                className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#D4A017] to-[#E6B83A] hover:from-[#C19112] hover:to-[#D4A017] text-[#141008] text-xs sm:text-sm font-bold shadow-md active:scale-95 transition whitespace-nowrap"
+              >
+                <span>View Event</span>
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate('event-details', { eventId: featuredEvent.id });
-              }}
-              className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#D4A017] to-[#E6B83A] hover:from-[#C19112] hover:to-[#D4A017] text-[#141008] text-xs sm:text-sm font-bold shadow-md active:scale-95 transition whitespace-nowrap"
-            >
-              <span>View Event</span>
-              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 };

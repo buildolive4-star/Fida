@@ -15,9 +15,9 @@ import {
   Star,
   Users,
 } from 'lucide-react';
-import { COURSES } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
+import { uploadToCloudinary } from '../utils/cloudinary';
 
 const CATEGORIES = [
   'All',
@@ -32,12 +32,12 @@ const CATEGORIES = [
    SCREEN 5: ALL COURSES PAGE
 ============================================================ */
 export const AllCoursesPage: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, courses } = useApp();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<(typeof CATEGORIES)[number]>('All');
 
   const filtered = useMemo(() => {
-    return COURSES.filter((course) => {
+    return courses.filter((course) => {
       const matchCat = selectedCategory === 'All' || course.category === selectedCategory;
       const q = search.trim().toLowerCase();
       const matchQuery =
@@ -47,7 +47,7 @@ export const AllCoursesPage: React.FC = () => {
         course.shortCode.toLowerCase().includes(q);
       return matchCat && matchQuery;
     });
-  }, [search, selectedCategory]);
+  }, [courses, search, selectedCategory]);
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
@@ -159,11 +159,20 @@ export const AllCoursesPage: React.FC = () => {
    SCREEN 6: COURSE DETAILS PAGE
 ============================================================ */
 export const CourseDetailsPage: React.FC = () => {
-  const { route, navigate, enrolledCourses, showToast } = useApp();
-  const courseId = route.params?.courseId || 'acfd';
-  const course = COURSES.find((c) => c.id === courseId) || COURSES[0];
-  const isEnrolled = enrolledCourses.some((e) => e.courseId === course.id);
-  const [openModuleId, setOpenModuleId] = useState<string>(course.modules[0]?.id || '');
+  const { route, courses, navigate, enrolledCourses, showToast } = useApp();
+  const courseId = route.params?.courseId || courses[0]?.id || 'acfd';
+  const course = courses.find((c) => c.id === courseId) || courses[0];
+  const isEnrolled = course ? enrolledCourses.some((e) => e.courseId === course.id) : false;
+  const [openModuleId, setOpenModuleId] = useState<string>(course?.modules[0]?.id || '');
+
+  if (!course) {
+    return (
+      <div className="min-h-full bg-[#FAF7F9]">
+        <SubPageHeader title="Course Details" />
+        <div className="p-8 text-center text-sm text-[#666]">Course not found.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col bg-[#FAF7F9]">
@@ -357,10 +366,22 @@ export const CourseDetailsPage: React.FC = () => {
    SCREEN 7: ADMISSION FORM (5-STEP INTERACTIVE WIZARD)
 ============================================================ */
 export const AdmissionFormPage: React.FC = () => {
-  const { route, profile, enrollInCourse, navigate, showToast } = useApp();
-  const initialCourseId = route.params?.courseId || 'cfd';
+  const {
+    route,
+    courses,
+    profile,
+    instituteConfig,
+    firebaseUser,
+    signInWithGoogle,
+    enrollInCourse,
+    navigate,
+    showToast,
+  } = useApp();
+  const initialCourseId = route.params?.courseId || courses[0]?.id || 'cfd';
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({
@@ -385,7 +406,34 @@ export const AdmissionFormPage: React.FC = () => {
     selectedCourseId: initialCourseId,
   });
 
-  const selectedCourse = COURSES.find((c) => c.id === form.selectedCourseId) || COURSES[0];
+  const selectedCourse = courses.find((c) => c.id === form.selectedCourseId) || courses[0];
+
+  const handleDocFileChange = async (
+    key: 'photoFile' | 'idProofFile' | 'eduCertFile',
+    file?: File
+  ) => {
+    if (!file) return;
+    if (instituteConfig.cloudinaryCloudName && instituteConfig.cloudinaryUploadPreset) {
+      setUploadingKey(key);
+      try {
+        const secureUrl = await uploadToCloudinary(
+          file,
+          instituteConfig.cloudinaryCloudName,
+          instituteConfig.cloudinaryUploadPreset,
+          'auto'
+        );
+        setForm((prev) => ({ ...prev, [key]: secureUrl }));
+        showToast(`${file.name} uploaded to Cloudinary.`);
+      } catch (err) {
+        setForm((prev) => ({ ...prev, [key]: file.name }));
+        showToast(err instanceof Error ? err.message : 'Saved filename locally.');
+      } finally {
+        setUploadingKey(null);
+      }
+    } else {
+      setForm((prev) => ({ ...prev, [key]: file.name }));
+    }
+  };
 
   const validateCurrentStep = () => {
     if (step === 1 && (!form.fullName.trim() || !form.fatherName.trim() || !form.dob)) {
@@ -409,13 +457,46 @@ export const AdmissionFormPage: React.FC = () => {
     setStep((s) => Math.min(5, s + 1));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateCurrentStep()) return;
-    enrollInCourse(selectedCourse.id, form.fullName);
-    setSubmitted(true);
-    showToast('Admission Form submitted successfully!');
+    if (!validateCurrentStep() || !selectedCourse) return;
+    setSubmitting(true);
+    try {
+      await enrollInCourse(selectedCourse.id, form.fullName, {
+        fullName: form.fullName,
+        fatherName: form.fatherName,
+        motherName: form.motherName,
+        dob: form.dob,
+        gender: form.gender,
+        mobile: form.mobile,
+        email: form.email,
+        address: form.address,
+        city: form.city,
+        state: form.state,
+        pincode: form.pincode,
+        qualification: form.qualification,
+        schoolCollege: form.schoolCollege,
+        passingYear: form.passingYear,
+        percentage: form.percentage,
+        photoFile: form.photoFile,
+        idProofFile: form.idProofFile,
+        eduCertFile: form.eduCertFile,
+      });
+      setSubmitted(true);
+      showToast('Admission Form submitted successfully!');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (!selectedCourse) {
+    return (
+      <div className="min-h-full bg-[#FAF7F9]">
+        <SubPageHeader title="Online Admission Form" />
+        <div className="p-8 text-center text-sm text-[#666]">No courses available right now.</div>
+      </div>
+    );
+  }
 
   if (submitted) {
     return (
@@ -698,13 +779,15 @@ export const AdmissionFormPage: React.FC = () => {
                       <p className="text-[11px] text-[#A50050] truncate">{form[doc.key]}</p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-[#A50050] shrink-0">Change</span>
+                  <span className="text-xs font-semibold text-[#A50050] shrink-0">
+                    {uploadingKey === doc.key ? 'Uploading...' : 'Change'}
+                  </span>
                   <input
                     type="file"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) setForm({ ...form, [doc.key]: file.name });
+                      void handleDocFileChange(doc.key, file);
                     }}
                   />
                 </label>
@@ -722,7 +805,7 @@ export const AdmissionFormPage: React.FC = () => {
                   onChange={(e) => setForm({ ...form, selectedCourseId: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white focus:outline-none focus:border-[#A50050]"
                 >
-                  {COURSES.map((c) => (
+                  {courses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.duration})
                     </option>
@@ -749,11 +832,24 @@ export const AdmissionFormPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-[#555]">
-                <Users className="w-4 h-4 text-[#A50050] shrink-0" />
-                <span>
-                  Demo Prototype Mode: Submitting immediately confirms enrollment in My Courses.
-                </span>
+              <div className="flex items-center justify-between gap-2 text-xs text-[#555] bg-[#FAF7F9] p-3 rounded-xl border border-black/[0.06]">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#A50050] shrink-0" />
+                  <span>
+                    {firebaseUser
+                      ? 'Signed in with Google: Your admission will sync directly with IFDA Admin.'
+                      : 'Sign in with Google to save your admission directly to IFDA Firebase cloud.'}
+                  </span>
+                </div>
+                {!firebaseUser && (
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGoogle()}
+                    className="px-3 py-1.5 rounded-lg bg-[#181818] text-white font-semibold whitespace-nowrap shrink-0"
+                  >
+                    Sign In
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -784,9 +880,10 @@ export const AdmissionFormPage: React.FC = () => {
             ) : (
               <button
                 type="submit"
-                className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md shadow-[#A50050]/25"
+                disabled={submitting}
+                className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md shadow-[#A50050]/25 disabled:opacity-60"
               >
-                Submit Admission Form
+                {submitting ? 'Submitting...' : 'Submit Admission Form'}
               </button>
             )}
           </div>

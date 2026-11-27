@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Clock,
   Download,
+  ExternalLink,
   FileText,
   RotateCcw,
   Search,
@@ -16,7 +17,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ONLINE_TESTS, STUDY_MATERIALS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SubPageHeader } from '../components/AppChrome';
 
@@ -33,19 +33,19 @@ const MATERIAL_CATEGORIES = [
    SCREEN 12: STUDY MATERIALS PAGE
 ============================================================ */
 export const StudyMaterialsPage: React.FC = () => {
-  const { navigate, bookmarkedMaterialIds, toggleMaterialBookmark } = useApp();
+  const { studyMaterials, navigate, bookmarkedMaterialIds, toggleMaterialBookmark } = useApp();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<(typeof MATERIAL_CATEGORIES)[number]>('All');
 
   const filtered = useMemo(() => {
-    return STUDY_MATERIALS.filter((mat) => {
+    return studyMaterials.filter((mat) => {
       const catMatch = category === 'All' || mat.category === category;
       const q = search.trim().toLowerCase();
       const qMatch =
         !q || mat.title.toLowerCase().includes(q) || mat.category.toLowerCase().includes(q);
       return catMatch && qMatch;
     });
-  }, [search, category]);
+  }, [studyMaterials, search, category]);
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
@@ -135,11 +135,23 @@ export const StudyMaterialsPage: React.FC = () => {
    SCREEN 13: PDF VIEWER PAGE
 ============================================================ */
 export const PdfViewerPage: React.FC = () => {
-  const { route, bookmarkedMaterialIds, toggleMaterialBookmark, showToast } = useApp();
+  const { route, studyMaterials, bookmarkedMaterialIds, toggleMaterialBookmark, showToast } =
+    useApp();
   const mat =
-    STUDY_MATERIALS.find((m) => m.id === route.params?.materialId) || STUDY_MATERIALS[0];
-  const bookmarked = bookmarkedMaterialIds.includes(mat.id);
+    studyMaterials.find((m) => m.id === route.params?.materialId) || studyMaterials[0];
   const [zoom, setZoom] = useState(100);
+
+  if (!mat) {
+    return (
+      <div className="min-h-full bg-[#EFEAED]">
+        <SubPageHeader title="PDF Reader" />
+        <div className="p-8 text-center text-sm text-[#666]">Study material not found.</div>
+      </div>
+    );
+  }
+
+  const bookmarked = bookmarkedMaterialIds.includes(mat.id);
+  const hasRealPdf = Boolean(mat.pdfUrl && /^https?:\/\//i.test(mat.pdfUrl));
 
   return (
     <div className="min-h-full bg-[#EFEAED] pb-10">
@@ -159,14 +171,26 @@ export const PdfViewerPage: React.FC = () => {
                 <Bookmark className="w-5 h-5" />
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => showToast(`Saved ${mat.fileName} (${mat.fileSize}) to device.`)}
-              aria-label="Download PDF"
-              className="w-10 h-10 flex items-center justify-center rounded-xl text-[#181818] hover:bg-[#F9E4EF]"
-            >
-              <Download className="w-5 h-5" />
-            </button>
+            {hasRealPdf ? (
+              <a
+                href={mat.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open or Download PDF"
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-[#181818] hover:bg-[#F9E4EF]"
+              >
+                <Download className="w-5 h-5" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => showToast(`Saved ${mat.fileName} (${mat.fileSize}) to device.`)}
+                aria-label="Download PDF"
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-[#181818] hover:bg-[#F9E4EF]"
+              >
+                <Download className="w-5 h-5" />
+              </button>
+            )}
           </div>
         }
       />
@@ -200,8 +224,32 @@ export const PdfViewerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Rendered Document Sheet */}
-      <div className="px-4 py-5 max-w-2xl mx-auto">
+      {/* Rendered Document Sheet + Live Cloudinary PDF Embed */}
+      <div className="px-4 py-5 max-w-2xl mx-auto space-y-4">
+        {hasRealPdf && (
+          <div className="bg-white rounded-2xl shadow-md border border-black/[0.07] overflow-hidden">
+            <div className="px-4 py-3 bg-[#181818] text-white flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold truncate">Live Cloud PDF Document</span>
+              <a
+                href={mat.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open / Download PDF
+              </a>
+            </div>
+            <iframe
+              src={`https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(
+                mat.pdfUrl || ''
+              )}`}
+              title={mat.title}
+              className="w-full h-[520px] border-0 bg-white"
+            />
+          </div>
+        )}
+
         <div
           className="bg-white rounded-2xl shadow-md border border-black/[0.07] p-6 sm:p-8 space-y-6 transition-all"
           style={{ fontSize: `${zoom}%` }}
@@ -228,14 +276,26 @@ export const PdfViewerPage: React.FC = () => {
 
           <div className="pt-4 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[#666]">IFDA Student Study Handbook • Academic Year 2026–27</p>
-            <button
-              type="button"
-              onClick={() => showToast(`Downloaded full ${mat.pages}-page PDF (${mat.fileName}).`)}
-              className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download Full PDF
-            </button>
+            {hasRealPdf ? (
+              <a
+                href={mat.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Full PDF
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => showToast(`Downloaded full ${mat.pages}-page PDF (${mat.fileName}).`)}
+                className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Full PDF
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -247,10 +307,10 @@ export const PdfViewerPage: React.FC = () => {
    SCREEN 14: ONLINE TESTS PAGE
 ============================================================ */
 export const OnlineTestsPage: React.FC = () => {
-  const { navigate, examResults, showToast } = useApp();
+  const { onlineTests, navigate, examResults, showToast } = useApp();
   const [tab, setTab] = useState<'available' | 'upcoming' | 'completed'>('available');
 
-  const tests = ONLINE_TESTS.map((t) => {
+  const tests = onlineTests.map((t) => {
     const res = examResults.find((r) => r.testId === t.id);
     if (res && t.status === 'available') {
       return { ...t, result: res };
@@ -363,13 +423,14 @@ export const OnlineTestsPage: React.FC = () => {
    SCREEN 15: EXAM INTERFACE (LIVE TIMER + MCQ NAVIGATION)
 ============================================================ */
 export const ExamInterfacePage: React.FC = () => {
-  const { route, saveExamResult, navigate } = useApp();
-  const test = ONLINE_TESTS.find((t) => t.id === route.params?.testId) || ONLINE_TESTS[0];
-  const questions = test.questions.length > 0 ? test.questions : ONLINE_TESTS[0].questions;
+  const { route, onlineTests, saveExamResult, navigate } = useApp();
+  const test = onlineTests.find((t) => t.id === route.params?.testId) || onlineTests[0];
+  const questions =
+    test && test.questions.length > 0 ? test.questions : onlineTests[0]?.questions || [];
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [secondsLeft, setSecondsLeft] = useState(test.durationMinutes * 60);
+  const [secondsLeft, setSecondsLeft] = useState((test?.durationMinutes || 20) * 60);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -382,7 +443,18 @@ export const ExamInterfacePage: React.FC = () => {
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
-  const handleSubmitTest = () => {
+  if (!test || !currentQ) {
+    return (
+      <div className="min-h-full bg-[#FAF7F9]">
+        <SubPageHeader title="Online Exam" />
+        <div className="p-8 text-center text-sm text-[#666]">
+          No questions available for this test yet.
+        </div>
+      </div>
+    );
+  }
+
+  const handleSubmitTest = async () => {
     let correct = 0;
     let wrong = 0;
     let unanswered = 0;
@@ -400,9 +472,9 @@ export const ExamInterfacePage: React.FC = () => {
 
     const totalMarks = questions.length * 10;
     const marksObtained = correct * 10;
-    const percentage = Math.round((correct / questions.length) * 100);
+    const percentage = Math.round((correct / Math.max(1, questions.length)) * 100);
 
-    saveExamResult({
+    await saveExamResult({
       testId: test.id,
       testTitle: test.title,
       totalQuestions: questions.length,
@@ -413,7 +485,11 @@ export const ExamInterfacePage: React.FC = () => {
       totalMarks,
       percentage,
       passed: percentage >= test.passingPercent,
-      submittedAt: '27 Nov 2026',
+      submittedAt: new Date().toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
       selectedAnswers: answers,
     });
 

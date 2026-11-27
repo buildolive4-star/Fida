@@ -28,7 +28,9 @@ export type ScreenId =
   | 'my-payments'
   | 'attendance'
   | 'fashion-portfolio'
-  | 'settings';
+  | 'settings'
+  | 'admin-gate'
+  | 'admin-dashboard';
 
 export type BottomTabId =
   | 'home'
@@ -37,6 +39,17 @@ export type BottomTabId =
   | 'certificates'
   | 'support'
   | 'my-profile';
+
+export type AdminRole = 'none' | 'main-admin' | 'co-admin';
+
+export type CoAdminPermission =
+  | 'courses'
+  | 'live-classes'
+  | 'materials'
+  | 'exams'
+  | 'events'
+  | 'admissions'
+  | 'support';
 
 export interface RouteState {
   screen: ScreenId;
@@ -61,6 +74,8 @@ export interface CourseLesson {
   description: string;
   videoTopics: string[];
   notesFilename: string;
+  videoUrl?: string;
+  notesUrl?: string;
 }
 
 export interface CourseModule {
@@ -103,9 +118,13 @@ export interface CourseItem {
   highlights: string[];
   faculty: FacultyInfo;
   modules: CourseModule[];
+  isPublished?: boolean;
 }
 
 export interface EnrolledCourse {
+  id?: string;
+  userId?: string;
+  studentName?: string;
   courseId: string;
   enrolledDate: string;
   status: 'ongoing' | 'completed';
@@ -128,6 +147,11 @@ export interface LiveClassItem {
   attendees: number;
   thumbnail: string;
   topicSummary: string;
+  deliveryMode?: 'webrtc' | 'zoom' | 'recording';
+  zoomLink?: string;
+  recordingUrl?: string;
+  webrtcRoomId?: string;
+  isPublished?: boolean;
 }
 
 export interface StudyMaterialItem {
@@ -143,9 +167,11 @@ export interface StudyMaterialItem {
   pages: number;
   fileSize: string;
   fileName: string;
+  pdfUrl?: string;
   updatedAt: string;
   author: string;
   previewSections: { heading: string; body: string }[];
+  isPublished?: boolean;
 }
 
 export interface ExamQuestion {
@@ -166,9 +192,13 @@ export interface OnlineTestItem {
   passingPercent: number;
   scheduledDate?: string;
   questions: ExamQuestion[];
+  isPublished?: boolean;
 }
 
 export interface ExamResultRecord {
+  id?: string;
+  userId?: string;
+  studentName?: string;
   testId: string;
   testTitle: string;
   totalQuestions: number;
@@ -180,7 +210,7 @@ export interface ExamResultRecord {
   percentage: number;
   passed: boolean;
   submittedAt: string;
-  selectedAnswers: Record<string, number>;
+  selectedAnswers?: Record<string, number>;
 }
 
 export interface FashionEvent {
@@ -200,18 +230,23 @@ export interface FashionEvent {
   description: string;
   highlights: string[];
   gallery: string[];
+  isPublished?: boolean;
 }
 
 export interface EventRegistrationRecord {
+  id?: string;
+  userId?: string;
   eventId: string;
   passId: string;
   participantName: string;
+  phone?: string;
   category: string;
   registeredAt: string;
 }
 
 export interface CertificateRecord {
   id: string;
+  userId?: string;
   certificateNo: string;
   courseName: string;
   studentName: string;
@@ -224,6 +259,9 @@ export interface CertificateRecord {
 
 export interface SupportTicket {
   id: string;
+  userId?: string;
+  studentName?: string;
+  studentEmail?: string;
   subject: string;
   category: 'Academics' | 'Admissions & Fees' | 'Live Classes' | 'Certificates' | 'Technical';
   description: string;
@@ -235,6 +273,8 @@ export interface SupportTicket {
 
 export interface NotificationItem {
   id: string;
+  userId?: string;
+  audience?: 'all' | 'user';
   category: 'Courses' | 'Payments' | 'Events' | 'Exams';
   title: string;
   description: string;
@@ -244,6 +284,7 @@ export interface NotificationItem {
 }
 
 export interface StudentProfile {
+  uid?: string;
   name: string;
   studentId: string;
   email: string;
@@ -263,6 +304,8 @@ export interface StudentProfile {
 
 export interface PaymentRecord {
   id: string;
+  userId?: string;
+  studentName?: string;
   receiptNo: string;
   title: string;
   amount: number;
@@ -281,6 +324,7 @@ export interface AttendanceRecord {
 
 export interface PortfolioWork {
   id: string;
+  userId?: string;
   title: string;
   category: string;
   season: string;
@@ -295,4 +339,60 @@ export interface AppSettings {
   wifiOnlyDownloads: boolean;
   videoQuality: 'Auto (HD)' | '1080p Full HD' | '720p Data Saver';
   mobileFrameMode: boolean;
+}
+
+export interface CoAdminRecord {
+  id: string;
+  name: string;
+  usernameKey: string;
+  passHash: string;
+  active: boolean;
+  permissions: CoAdminPermission[];
+  createdBy: string;
+  createdAtLabel?: string;
+}
+
+export interface AdminSessionInfo {
+  role: AdminRole;
+  name: string;
+  email: string;
+  coAdminId?: string;
+  permissions: CoAdminPermission[];
+}
+
+export interface InstituteConfig {
+  id: string;
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
+  institutePhone: string;
+  instituteEmail: string;
+  isPublic: boolean;
+}
+
+export interface AdmissionRecord {
+  id: string;
+  userId: string;
+  courseId: string;
+  courseName: string;
+  fullName: string;
+  fatherName: string;
+  motherName: string;
+  dob: string;
+  gender: string;
+  mobile: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  qualification: string;
+  schoolCollege: string;
+  passingYear: string;
+  percentage: string;
+  photoFile: string;
+  idProofFile: string;
+  eduCertFile: string;
+  admissionFee: number;
+  status: 'Submitted' | 'Approved' | 'Rejected';
+  createdAtLabel?: string;
 }

@@ -1,0 +1,2280 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  Award,
+  Bell,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  CloudUpload,
+  Database,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  Headphones,
+  KeyRound,
+  LayoutDashboard,
+  Link2,
+  Lock,
+  LogOut,
+  Plus,
+  Radio,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { ASSETS } from '../data/mockData';
+import { MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
+import {
+  CoAdminPermission,
+  CourseItem,
+  CourseLesson,
+  ExamQuestion,
+  FashionEvent,
+  LiveClassItem,
+  NotificationItem,
+  OnlineTestItem,
+  StudyMaterialItem,
+  SupportTicket,
+} from '../types/app';
+import { uploadToCloudinary } from '../utils/cloudinary';
+import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
+import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
+
+/* ============================================================
+   ADMIN GATE PAGE (MAIN ADMIN GOOGLE + CO-ADMIN NAME & PASSWORD)
+============================================================ */
+export const AdminGatePage: React.FC = () => {
+  const {
+    adminRole,
+    firebaseUser,
+    loginAsMainAdmin,
+    loginAsCoAdmin,
+    navigate,
+    exitAdminPanel,
+  } = useApp();
+
+  const [mode, setMode] = useState<'main' | 'co'>('main');
+  const [coName, setCoName] = useState('');
+  const [coPass, setCoPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (adminRole !== 'none') {
+    return (
+      <div className="min-h-screen bg-[#F6F1F4] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-black/10 p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-[#181818]">Admin Access Verified</h1>
+          <p className="text-xs text-[#555]">
+            Signed in as{' '}
+            <span className="font-semibold text-[#181818]">
+              {adminRole === 'main-admin' ? `Main Admin (${MAIN_ADMIN_EMAIL})` : 'Active Co-Admin'}
+            </span>
+          </p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('admin-dashboard')}
+              className="w-full py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold"
+            >
+              Open IFDA Admin Panel
+            </button>
+            <button
+              type="button"
+              onClick={exitAdminPanel}
+              className="w-full py-2.5 rounded-xl border border-black/10 text-xs font-semibold text-[#444]"
+            >
+              Return to Student User Panel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const handleMainLogin = async () => {
+    setError('');
+    setBusy(true);
+    const ok = await loginAsMainAdmin();
+    setBusy(false);
+    if (!ok) {
+      setError(`Only ${MAIN_ADMIN_EMAIL} is authorized as Main Admin.`);
+    }
+  };
+
+  const handleCoLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    const res = await loginAsCoAdmin(coName, coPass);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || 'Invalid Co-Admin credentials.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#151013] text-white flex flex-col justify-between p-4 sm:p-6">
+      <div className="flex items-center justify-between max-w-lg w-full mx-auto">
+        <button
+          type="button"
+          onClick={exitAdminPanel}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/75 hover:text-white py-2"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to User Panel
+        </button>
+        <span className="text-[11px] font-mono text-[#D4A017]">IFDA ADMIN GATE</span>
+      </div>
+
+      <div className="max-w-md w-full mx-auto my-8 bg-white text-[#181818] rounded-2xl p-6 shadow-2xl border border-white/10">
+        <div className="flex items-center justify-between mb-5">
+          <IfdaLogoMark compact />
+          <span className="text-xs font-semibold text-[#A50050] flex items-center gap-1">
+            <Shield className="w-4 h-4" />
+            Admin Access
+          </span>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F4EEF1] mb-5">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('main');
+              setError('');
+            }}
+            className={`py-2 rounded-lg text-xs font-semibold transition ${
+              mode === 'main' ? 'bg-[#A50050] text-white shadow-xs' : 'text-[#555]'
+            }`}
+          >
+            Main Admin
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('co');
+              setError('');
+            }}
+            className={`py-2 rounded-lg text-xs font-semibold transition ${
+              mode === 'co' ? 'bg-[#A50050] text-white shadow-xs' : 'text-[#555]'
+            }`}
+          >
+            Co-Admin Login
+          </button>
+        </div>
+
+        {error && (
+          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+            {error}
+          </div>
+        )}
+
+        {mode === 'main' ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-1.5">
+              <p className="text-xs font-bold text-[#181818]">Main Administrator Account</p>
+              <p className="text-xs font-mono text-[#A50050]">{MAIN_ADMIN_EMAIL}</p>
+              <p className="text-[11px] text-[#666] leading-relaxed">
+                Full control over IFDA courses, WebRTC live classes, Cloudinary/Zoom links,
+                admissions, certificates, and creating Co-Admins.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleMainLogin}
+              className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {busy ? 'Verifying with Firebase...' : 'Continue with Google (Main Admin)'}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleCoLogin} className="space-y-4">
+            <p className="text-xs text-[#555] leading-relaxed">
+              Enter the Co-Admin <span className="font-semibold text-[#181818]">Name</span> and{' '}
+              <span className="font-semibold text-[#181818]">Password</span> created by Main Admin.
+              {!firebaseUser && ' You will also confirm your Google account once for secure Firebase access.'}
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#181818] mb-1">
+                Co-Admin Name *
+              </label>
+              <input
+                type="text"
+                value={coName}
+                onChange={(e) => setCoName(e.target.value)}
+                placeholder="e.g. Priya Faculty"
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#181818] mb-1">Password *</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={coPass}
+                  onChange={(e) => setCoPass(e.target.value)}
+                  placeholder="Enter Co-Admin password"
+                  required
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-3.5 rounded-xl bg-[#181818] hover:bg-black disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition"
+            >
+              <KeyRound className="w-4 h-4 text-[#D4A017]" />
+              {busy ? 'Verifying Credentials...' : 'Login as Co-Admin'}
+            </button>
+          </form>
+        )}
+      </div>
+
+      <p className="text-center text-[11px] text-white/45">
+        Tip: Tap &ldquo;IFDA&rdquo; 5 times in the Student App header anytime to open Admin Access.
+      </p>
+    </div>
+  );
+};
+
+/* ============================================================
+   CLOUDINARY DIRECT UPLOAD HELPER BUTTON
+============================================================ */
+const CloudinaryUploadBtn: React.FC<{
+  accept: string;
+  resourceType: 'image' | 'video' | 'raw' | 'auto';
+  label: string;
+  onUploaded: (url: string) => void;
+}> = ({ accept, resourceType, label, onUploaded }) => {
+  const { instituteConfig, showToast } = useApp();
+  const [uploading, setUploading] = useState(false);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!instituteConfig.cloudinaryCloudName || !instituteConfig.cloudinaryUploadPreset) {
+      showToast('Paste a Cloudinary URL directly, or set Cloud Name & Preset in Settings tab first.');
+      e.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const url = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName,
+        instituteConfig.cloudinaryUploadPreset,
+        resourceType
+      );
+      onUploaded(url);
+      showToast('Uploaded to Cloudinary successfully!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Cloudinary upload failed.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F9E4EF] hover:bg-[#F8DDEB] text-[#A50050] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">
+      <CloudUpload className="w-3.5 h-3.5" />
+      <span>{uploading ? 'Uploading...' : label}</span>
+      <input type="file" accept={accept} className="hidden" onChange={handleFile} disabled={uploading} />
+    </label>
+  );
+};
+
+/* ============================================================
+   MAIN ADMIN DASHBOARD PAGE
+============================================================ */
+type AdminSection =
+  | 'overview'
+  | 'coadmins'
+  | 'courses'
+  | 'live'
+  | 'materials'
+  | 'tests'
+  | 'events'
+  | 'admissions'
+  | 'support'
+  | 'settings';
+
+const PERMISSION_LABELS: { id: CoAdminPermission; label: string }[] = [
+  { id: 'courses', label: 'Courses & Lessons' },
+  { id: 'live-classes', label: 'WebRTC & Zoom Live Classes' },
+  { id: 'materials', label: 'Cloudinary PDF Materials' },
+  { id: 'exams', label: 'Online Tests' },
+  { id: 'events', label: 'Events & Workshops' },
+  { id: 'admissions', label: 'Admissions & Certificates' },
+  { id: 'support', label: 'Support & Broadcasts' },
+];
+
+export const AdminDashboardPage: React.FC = () => {
+  const {
+    adminRole,
+    adminSession,
+    exitAdminPanel,
+    logoutAdminSession,
+    navigate,
+    courses,
+    liveClasses,
+    studyMaterials,
+    onlineTests,
+    events,
+    instituteConfig,
+    catalogFromFirestore,
+    coAdmins,
+    allAdmissions,
+    allTickets,
+    allStudents,
+    allCertificates,
+    allEventRegistrations,
+    seedStarterCatalogToFirestore,
+    createCoAdmin,
+    toggleCoAdminActive,
+    resetCoAdminPassword,
+    deleteCoAdmin,
+    saveCourse,
+    deleteCourse,
+    saveLiveClass,
+    deleteLiveClass,
+    saveStudyMaterial,
+    deleteStudyMaterial,
+    saveOnlineTest,
+    deleteOnlineTest,
+    saveEvent,
+    deleteEvent,
+    updateAdmissionStatus,
+    replySupportTicket,
+    issueCertificate,
+    sendBroadcastNotification,
+    saveInstituteConfig,
+    showToast,
+  } = useApp();
+
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [broadcastingClass, setBroadcastingClass] = useState<LiveClassItem | null>(null);
+  const [seeding, setSeeding] = useState(false);
+
+  // Co-Admin form state
+  const [newCoName, setNewCoName] = useState('');
+  const [newCoPass, setNewCoPass] = useState('');
+  const [newCoPerms, setNewCoPerms] = useState<CoAdminPermission[]>([
+    'courses',
+    'live-classes',
+    'materials',
+    'exams',
+    'events',
+    'admissions',
+    'support',
+  ]);
+  const [coError, setCoError] = useState('');
+  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [resetPassValue, setResetPassValue] = useState('');
+
+  // Course form state
+  const [editingCourse, setEditingCourse] = useState<CourseItem | null>(null);
+  const [courseFormOpen, setCourseFormOpen] = useState(false);
+  const [cCode, setCCode] = useState('');
+  const [cName, setCName] = useState('');
+  const [cCategory, setCCategory] = useState<CourseItem['category']>('Fashion Design');
+  const [cDuration, setCDuration] = useState('6 Months');
+  const [cFees, setCFees] = useState('45000');
+  const [cAdmFee, setCAdmFee] = useState('5000');
+  const [cImage, setCImage] = useState<string>(ASSETS.COURSE_CFD);
+  const [cDesc, setCDesc] = useState('');
+  const [cFaculty, setCFaculty] = useState('Prof. Priya Sharma');
+  const [cFeatured, setCFeatured] = useState(true);
+  // Lesson editor inside Course form
+  const [lessonCourseId, setLessonCourseId] = useState<string | null>(null);
+  const [lTitle, setLTitle] = useState('');
+  const [lDuration, setLDuration] = useState('30 min');
+  const [lDesc, setLDesc] = useState('');
+  const [lVideoUrl, setLVideoUrl] = useState('');
+  const [lNotesUrl, setLNotesUrl] = useState('');
+
+  // Live class form state
+  const [lcTitle, setLcTitle] = useState('');
+  const [lcCourse, setLcCourse] = useState('Advanced Couture Fashion Design (ACFD)');
+  const [lcFaculty, setLcFaculty] = useState('Prof. Priya Sharma');
+  const [lcDate, setLcDate] = useState('Today');
+  const [lcTime, setLcTime] = useState('04:00 PM IST');
+  const [lcDuration, setLcDuration] = useState('60 min');
+  const [lcStatus, setLcStatus] = useState<LiveClassItem['status']>('live');
+  const [lcDelivery, setLcDelivery] = useState<'webrtc' | 'zoom' | 'recording'>('webrtc');
+  const [lcZoomLink, setLcZoomLink] = useState('');
+  const [lcRecordingUrl, setLcRecordingUrl] = useState('');
+  const [lcThumb, setLcThumb] = useState<string>(ASSETS.HERO_2);
+  const [lcSummary, setLcSummary] = useState('');
+
+  // Study material form state
+  const [mTitle, setMTitle] = useState('');
+  const [mCategory, setMCategory] = useState<StudyMaterialItem['category']>('Fashion Design');
+  const [mPages, setMPages] = useState('24');
+  const [mSize, setMSize] = useState('3.2 MB');
+  const [mAuthor, setMAuthor] = useState('IFDA Academic Cell');
+  const [mPdfUrl, setMPdfUrl] = useState('');
+
+  // Online Test form state
+  const [tTitle, setTTitle] = useState('');
+  const [tCourse, setTCourse] = useState('Certificate in Fashion Design (CFD)');
+  const [tDuration, setTDuration] = useState('15');
+  const [tPassing, setTPassing] = useState('60');
+  const [tQuestions, setTQuestions] = useState<ExamQuestion[]>([]);
+  const [qPrompt, setQPrompt] = useState('');
+  const [qOpts, setQOpts] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [qCorrect, setQCorrect] = useState(0);
+
+  // Event form state
+  const [eName, setEName] = useState('');
+  const [eSubtitle, setESubtitle] = useState('');
+  const [eDate, setEDate] = useState('20 Dec 2026');
+  const [eTime, setETime] = useState('5:00 PM');
+  const [eLocation, setELocation] = useState('New Delhi');
+  const [eVenue, setEVenue] = useState('IFDA Main Atelier');
+  const [eFee, setEFee] = useState('0');
+  const [eBanner, setEBanner] = useState<string>(ASSETS.EVENT_RUNWAY);
+  const [eDesc, setEDesc] = useState('');
+
+  // Certificate issue form
+  const [certStudentUid, setCertStudentUid] = useState('');
+  const [certStudentName, setCertStudentName] = useState('');
+  const [certCourseName, setCertCourseName] = useState('Advanced Couture Fashion Design (ACFD)');
+  const [certGrade, setCertGrade] = useState('Distinction (A+)');
+
+  // Support reply & Broadcast
+  const [replyMap, setReplyMap] = useState<Record<string, string>>({});
+  const [bCategory, setBCategory] = useState<NotificationItem['category']>('Courses');
+  const [bTitle, setBTitle] = useState('');
+  const [bDesc, setBDesc] = useState('');
+
+  // Cloudinary config form
+  const [cloudName, setCloudName] = useState(instituteConfig.cloudinaryCloudName);
+  const [uploadPreset, setUploadPreset] = useState(instituteConfig.cloudinaryUploadPreset);
+  const [instPhone, setInstPhone] = useState(instituteConfig.institutePhone);
+  const [instEmail, setInstEmail] = useState(instituteConfig.instituteEmail);
+
+  if (adminRole === 'none') {
+    return <AdminGatePage />;
+  }
+
+  // If hosting a live WebRTC broadcast right now
+  if (broadcastingClass) {
+    return (
+      <div className="min-h-screen bg-[#120E10] p-0 sm:p-4">
+        <div className="max-w-6xl mx-auto">
+          <WebRTCLiveRoom
+            liveClass={broadcastingClass}
+            mode="host"
+            displayName={adminSession?.name || broadcastingClass.faculty}
+            onExit={() => setBroadcastingClass(null)}
+            onBroadcastStateChange={(live) => {
+              void saveLiveClass({
+                ...broadcastingClass,
+                status: live ? 'live' : 'recorded',
+                deliveryMode: live ? 'webrtc' : broadcastingClass.deliveryMode || 'webrtc',
+              });
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const allNavItems: { id: AdminSection; label: string; icon: React.ReactNode; mainOnly?: boolean }[] = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'coadmins', label: 'Co-Admins', icon: <UserPlus className="w-4 h-4" />, mainOnly: true },
+    { id: 'courses', label: 'Courses & Links', icon: <GraduationCap className="w-4 h-4" /> },
+    { id: 'live', label: 'Live (WebRTC/Zoom)', icon: <Radio className="w-4 h-4" /> },
+    { id: 'materials', label: 'PDF Materials', icon: <FileText className="w-4 h-4" /> },
+    { id: 'tests', label: 'Online Tests', icon: <ClipboardCheck className="w-4 h-4" /> },
+    { id: 'events', label: 'Events', icon: <Calendar className="w-4 h-4" /> },
+    { id: 'admissions', label: 'Admissions & Certs', icon: <Award className="w-4 h-4" /> },
+    { id: 'support', label: 'Support & Alerts', icon: <Headphones className="w-4 h-4" /> },
+    { id: 'settings', label: 'Cloudinary Setup', icon: <Settings className="w-4 h-4" /> },
+  ];
+  const navItems = allNavItems.filter((item) => !item.mainOnly || adminRole === 'main-admin');
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    await seedStarterCatalogToFirestore();
+    setSeeding(false);
+  };
+
+  const handleCreateCoAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCoError('');
+    const res = await createCoAdmin(newCoName, newCoPass, newCoPerms);
+    if (!res.ok) {
+      setCoError(res.error || 'Could not create Co-Admin.');
+      return;
+    }
+    setNewCoName('');
+    setNewCoPass('');
+  };
+
+  const openCourseEditor = (course?: CourseItem) => {
+    if (course) {
+      setEditingCourse(course);
+      setCCode(course.shortCode);
+      setCName(course.name);
+      setCCategory(course.category);
+      setCDuration(course.duration);
+      setCFees(String(course.fees));
+      setCAdmFee(String(course.admissionFee));
+      setCImage(course.image);
+      setCDesc(course.description);
+      setCFaculty(course.faculty?.name || 'Prof. Priya Sharma');
+      setCFeatured(Boolean(course.featuredOnHome));
+    } else {
+      setEditingCourse(null);
+      setCCode('');
+      setCName('');
+      setCCategory('Fashion Design');
+      setCDuration('6 Months');
+      setCFees('45000');
+      setCAdmFee('5000');
+      setCImage(ASSETS.COURSE_CFD);
+      setCDesc('');
+      setCFaculty('Prof. Priya Sharma');
+      setCFeatured(true);
+    }
+    setCourseFormOpen(true);
+  };
+
+  const handleSaveCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const feesNum = Number(cFees) || 0;
+    const admNum = Number(cAdmFee) || 0;
+    const item: CourseItem = editingCourse
+      ? {
+          ...editingCourse,
+          shortCode: cCode.trim() || 'IFDA',
+          name: cName.trim(),
+          homeDisplayName: cName.trim(),
+          category: cCategory,
+          duration: cDuration.trim(),
+          fees: feesNum,
+          feesFormatted: `₹${feesNum.toLocaleString('en-IN')}/-`,
+          admissionFee: admNum,
+          image: cImage.trim() || ASSETS.COURSE_CFD,
+          description: cDesc.trim(),
+          featuredOnHome: cFeatured,
+          faculty: { ...editingCourse.faculty, name: cFaculty.trim() || 'Prof. Priya Sharma' },
+        }
+      : {
+          id: makeSafeDocId('course', cCode || cName),
+          shortCode: cCode.trim() || 'NEW',
+          name: cName.trim(),
+          homeDisplayName: cName.trim(),
+          category: cCategory,
+          duration: cDuration.trim(),
+          fees: feesNum,
+          feesFormatted: `₹${feesNum.toLocaleString('en-IN')}/-`,
+          admissionFee: admNum,
+          rating: 4.9,
+          studentsCount: 120,
+          mode: 'Online / Offline / Hybrid',
+          certificateType: 'Verified IFDA Institute Certificate',
+          image: cImage.trim() || ASSETS.COURSE_CFD,
+          featuredOnHome: cFeatured,
+          description: cDesc.trim() || 'Comprehensive IFDA fashion training program.',
+          highlights: [
+            'Live WebRTC & Zoom mentorship sessions',
+            'Cloudinary HD recorded video lectures & PDF handbooks',
+            'Verified QR-code IFDA digital certificate',
+          ],
+          faculty: {
+            name: cFaculty.trim() || 'Prof. Priya Sharma',
+            role: 'Senior IFDA Faculty',
+            experience: '10+ Years Fashion Industry Experience',
+            qualification: 'M.Des Fashion Design',
+            photo: ASSETS.FACULTY_PRIYA,
+          },
+          modules: [
+            {
+              id: 'mod-1',
+              number: 1,
+              title: 'Core Studio Lectures',
+              lessons: [],
+            },
+          ],
+          isPublished: true,
+        };
+
+    await saveCourse(item, !editingCourse);
+    setCourseFormOpen(false);
+    setEditingCourse(null);
+  };
+
+  const handleAddLessonToCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = courses.find((c) => c.id === lessonCourseId);
+    if (!target || !lTitle.trim()) return;
+    const newLesson: CourseLesson = {
+      id: makeSafeDocId('les', lTitle),
+      title: lTitle.trim(),
+      duration: lDuration.trim() || '30 min',
+      description: lDesc.trim() || 'Recorded fashion lecture & practical demonstration.',
+      videoTopics: ['Live Demonstration', 'Atelier Notes'],
+      notesFilename: `${lTitle.trim().replace(/\s+/g, '_')}.pdf`,
+      videoUrl: lVideoUrl.trim() || undefined,
+      notesUrl: lNotesUrl.trim() || undefined,
+    };
+    const nextModules =
+      target.modules && target.modules.length > 0
+        ? target.modules.map((m, idx) =>
+            idx === 0 ? { ...m, lessons: [...m.lessons, newLesson] } : m
+          )
+        : [{ id: 'mod-1', number: 1, title: 'Module 1: Recorded Lectures', lessons: [newLesson] }];
+
+    await saveCourse({ ...target, modules: nextModules }, false);
+    setLTitle('');
+    setLDesc('');
+    setLVideoUrl('');
+    setLNotesUrl('');
+  };
+
+  const handleCreateLiveClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lcTitle.trim()) return;
+    const id = makeSafeDocId('live', lcTitle);
+    const item: LiveClassItem = {
+      id,
+      title: lcTitle.trim(),
+      courseName: lcCourse.trim(),
+      faculty: lcFaculty.trim(),
+      facultyPhoto: ASSETS.FACULTY_PRIYA,
+      date: lcDate.trim(),
+      time: lcTime.trim(),
+      duration: lcDuration.trim(),
+      status: lcStatus,
+      attendees: 1,
+      thumbnail: lcThumb.trim() || ASSETS.HERO_2,
+      topicSummary: lcSummary.trim() || 'Interactive IFDA studio session.',
+      deliveryMode: lcDelivery,
+      zoomLink: lcZoomLink.trim(),
+      recordingUrl: lcRecordingUrl.trim(),
+      webrtcRoomId: `room-${id}`,
+      isPublished: true,
+    };
+    await saveLiveClass(item, true);
+    setLcTitle('');
+    setLcZoomLink('');
+    setLcRecordingUrl('');
+    setLcSummary('');
+  };
+
+  const handleCreateMaterial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mTitle.trim()) return;
+    const item: StudyMaterialItem = {
+      id: makeSafeDocId('mat', mTitle),
+      title: mTitle.trim(),
+      category: mCategory,
+      fileType: 'PDF',
+      pages: Number(mPages) || 12,
+      fileSize: mSize.trim() || '2.5 MB',
+      fileName: `${mTitle.trim().replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`,
+      pdfUrl: mPdfUrl.trim(),
+      updatedAt: 'Today',
+      author: mAuthor.trim() || 'IFDA Faculty',
+      previewSections: [
+        {
+          heading: 'Study Guide Overview',
+          body: mPdfUrl.trim()
+            ? 'Hosted on Cloudinary PDF CDN. Use the embedded viewer or Download button above to read the complete handbook.'
+            : 'Official IFDA course handout prepared by studio faculty.',
+        },
+      ],
+      isPublished: true,
+    };
+    await saveStudyMaterial(item, true);
+    setMTitle('');
+    setMPdfUrl('');
+  };
+
+  const handleAddQuestionDraft = () => {
+    if (!qPrompt.trim() || qOpts.some((o) => !o.trim())) {
+      showToast('Enter question text and all 4 options.');
+      return;
+    }
+    setTQuestions((prev) => [
+      ...prev,
+      {
+        id: makeSafeDocId('q'),
+        question: qPrompt.trim(),
+        options: [qOpts[0].trim(), qOpts[1].trim(), qOpts[2].trim(), qOpts[3].trim()],
+        correctIndex: qCorrect,
+        explanation: 'Verified by IFDA Examination Cell.',
+      },
+    ]);
+    setQPrompt('');
+    setQOpts(['', '', '', '']);
+    setQCorrect(0);
+  };
+
+  const handleCreateTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tTitle.trim() || tQuestions.length === 0) {
+      showToast('Add a test title and at least 1 MCQ question.');
+      return;
+    }
+    const item: OnlineTestItem = {
+      id: makeSafeDocId('test', tTitle),
+      title: tTitle.trim(),
+      courseName: tCourse.trim(),
+      status: 'available',
+      questionsCount: tQuestions.length,
+      durationMinutes: Number(tDuration) || 15,
+      passingPercent: Number(tPassing) || 60,
+      questions: tQuestions,
+      isPublished: true,
+    };
+    await saveOnlineTest(item, true);
+    setTTitle('');
+    setTQuestions([]);
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eName.trim()) return;
+    const feeNum = Number(eFee) || 0;
+    const item: FashionEvent = {
+      id: makeSafeDocId('evt', eName),
+      name: eName.trim(),
+      subtitle: eSubtitle.trim() || 'IFDA Signature Fashion Event',
+      date: eDate.trim(),
+      time: eTime.trim(),
+      location: eLocation.trim(),
+      venue: eVenue.trim(),
+      fee: feeNum,
+      feeLabel: feeNum > 0 ? `₹${feeNum}/- (Free for IFDA Students)` : 'Free for IFDA Students',
+      organizer: 'IFDA – Institute of Fashion Design & Art',
+      status: 'upcoming',
+      featuredOnHome: true,
+      banner: eBanner.trim() || ASSETS.EVENT_RUNWAY,
+      description: eDesc.trim() || 'Official IFDA showcase & fashion workshop.',
+      highlights: ['Live runway & student showcase', 'Participation certificate for all attendees'],
+      gallery: [eBanner.trim() || ASSETS.EVENT_RUNWAY],
+      isPublished: true,
+    };
+    await saveEvent(item, true);
+    setEName('');
+    setESubtitle('');
+    setEDesc('');
+  };
+
+  const handleIssueCertificate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!certStudentName.trim() || !certCourseName.trim()) return;
+    const certNo = `IFDA-2026-${Math.floor(1000 + Math.random() * 8999)}`;
+    await issueCertificate({
+      userId: certStudentUid || undefined,
+      certificateNo: certNo,
+      courseName: certCourseName.trim(),
+      studentName: certStudentName.trim(),
+      completionDate: new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      grade: certGrade,
+      directorName: 'Dr. Kavita Malhotra',
+      credentialHash: `VERIFIED-${certNo}`,
+    });
+    setCertStudentName('');
+  };
+
+  const handleBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bTitle.trim() || !bDesc.trim()) return;
+    await sendBroadcastNotification({
+      category: bCategory,
+      title: bTitle.trim(),
+      description: bDesc.trim(),
+    });
+    setBTitle('');
+    setBDesc('');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F5F2F4] text-[#181818] flex flex-col">
+      {/* Top Admin Bar */}
+      <header className="sticky top-0 z-30 bg-[#181818] text-white border-b border-white/10 px-4 h-16 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-[#A50050] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-white" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate leading-tight">IFDA Admin Console</p>
+            <p className="text-[11px] text-white/70 truncate">
+              {adminRole === 'main-admin' ? 'Main Admin' : 'Co-Admin'} · {adminSession?.name}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={exitAdminPanel}
+            className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold whitespace-nowrap transition"
+          >
+            User Panel
+          </button>
+          <button
+            type="button"
+            onClick={logoutAdminSession}
+            aria-label="Logout Admin"
+            className="px-3 py-2 rounded-lg bg-[#A50050] hover:bg-[#840040] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Exit Admin</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Horizontal Nav */}
+      <div className="lg:hidden bg-white border-b border-black/[0.08] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setSection(item.id)}
+            className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+              section === item.id
+                ? 'bg-[#A50050] text-white'
+                : 'text-[#444] hover:bg-[#F9E4EF]/60'
+            }`}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Workspace: Desktop Sidebar + Content */}
+      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+        <aside className="hidden lg:flex w-60 shrink-0 flex-col bg-white border-r border-black/[0.08] p-3 space-y-1">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 text-left transition ${
+                section === item.id
+                  ? 'bg-[#A50050] text-white'
+                  : 'text-[#333] hover:bg-[#F9E4EF]/60 hover:text-[#A50050]'
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </aside>
+
+        <div className="flex-1 p-4 sm:p-6 space-y-6 min-w-0">
+          {/* ================= SECTION: OVERVIEW ================= */}
+          {section === 'overview' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">Institute Operations Overview</h1>
+                  <p className="text-xs text-[#666] mt-0.5">
+                    Real-time Firebase Firestore · WebRTC Live Studio · Cloudinary &amp; Zoom Links
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={seeding}
+                  onClick={handleSeed}
+                  className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Database className="w-4 h-4" />
+                  {seeding
+                    ? 'Syncing to Firebase...'
+                    : catalogFromFirestore
+                    ? 'Re-Sync Starter IFDA Catalog'
+                    : 'Seed Starter IFDA Catalog to Firebase'}
+                </button>
+              </div>
+
+              {/* KPI Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                {[
+                  { label: 'Courses', value: courses.length, target: 'courses' as AdminSection },
+                  { label: 'Live & Recorded', value: liveClasses.length, target: 'live' as AdminSection },
+                  { label: 'PDF Materials', value: studyMaterials.length, target: 'materials' as AdminSection },
+                  { label: 'Online Tests', value: onlineTests.length, target: 'tests' as AdminSection },
+                  { label: 'Events', value: events.length, target: 'events' as AdminSection },
+                  { label: 'Admissions', value: allAdmissions.length, target: 'admissions' as AdminSection },
+                  { label: 'Support Tickets', value: allTickets.length, target: 'support' as AdminSection },
+                  {
+                    label: adminRole === 'main-admin' ? 'Co-Admins' : 'Students',
+                    value: adminRole === 'main-admin' ? coAdmins.length : allStudents.length,
+                    target: (adminRole === 'main-admin' ? 'coadmins' : 'admissions') as AdminSection,
+                  },
+                ].map((kpi) => (
+                  <button
+                    key={kpi.label}
+                    type="button"
+                    onClick={() => setSection(kpi.target)}
+                    className="bg-white rounded-xl p-4 border border-black/[0.08] text-left hover:border-[#A50050]/40 transition"
+                  >
+                    <p className="text-xs text-[#666]">{kpi.label}</p>
+                    <p className="text-2xl font-bold text-[#181818] mt-1">{kpi.value}</p>
+                  </button>
+                ))}
+              </div>
+
+              {/* Quick Actions */}
+              <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3">
+                <h2 className="text-sm font-bold text-[#181818]">Quick Launch Workflows</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {adminRole === 'main-admin' && (
+                    <button
+                      type="button"
+                      onClick={() => setSection('coadmins')}
+                      className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.07] hover:border-[#A50050] text-left transition"
+                    >
+                      <UserPlus className="w-5 h-5 text-[#A50050] mb-2" />
+                      <p className="text-sm font-bold">Create Co-Admin</p>
+                      <p className="text-xs text-[#666] mt-0.5">
+                        Add faculty/staff using only Name &amp; Password
+                      </p>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSection('live')}
+                    className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.07] hover:border-[#A50050] text-left transition"
+                  >
+                    <Radio className="w-5 h-5 text-[#A50050] mb-2" />
+                    <p className="text-sm font-bold">Start WebRTC Live Class</p>
+                    <p className="text-xs text-[#666] mt-0.5">
+                      Go live via camera/screen or attach Zoom recording links
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSection('materials')}
+                    className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.07] hover:border-[#A50050] text-left transition"
+                  >
+                    <Link2 className="w-5 h-5 text-[#A50050] mb-2" />
+                    <p className="text-sm font-bold">Add Cloudinary PDFs</p>
+                    <p className="text-xs text-[#666] mt-0.5">
+                      Share Cloudinary PDF handbooks &amp; recorded lectures
+                    </p>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: CO-ADMINS (MAIN ADMIN ONLY) ================= */}
+          {section === 'coadmins' && adminRole === 'main-admin' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-xl font-bold text-[#181818]">Co-Admin Management</h1>
+                <p className="text-xs text-[#666] mt-0.5">
+                  Main Admin ({MAIN_ADMIN_EMAIL}) can create Co-Admins with only Name &amp;
+                  Password. Passwords are SHA-256 hashed and verified directly in Firestore rules.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleCreateCoAdmin}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
+              >
+                <h2 className="text-sm font-bold text-[#181818] flex items-center gap-2">
+                  <UserPlus className="w-4 h-4 text-[#A50050]" />
+                  Create New Co-Admin
+                </h2>
+
+                {coError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                    {coError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Co-Admin Name *</label>
+                    <input
+                      value={newCoName}
+                      onChange={(e) => setNewCoName(e.target.value)}
+                      placeholder="e.g. Priya Sharma"
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Password *</label>
+                    <input
+                      type="text"
+                      value={newCoPass}
+                      onChange={(e) => setNewCoPass(e.target.value)}
+                      placeholder="Min 4 characters (e.g. priya@123)"
+                      required
+                      minLength={4}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-[#181818] mb-2">Allowed Admin Modules</p>
+                  <div className="flex flex-wrap gap-2">
+                    {PERMISSION_LABELS.map((p) => {
+                      const checked = newCoPerms.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setNewCoPerms((prev) =>
+                              checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                            checked
+                              ? 'bg-[#A50050] text-white border-[#A50050]'
+                              : 'bg-white text-[#555] border-black/15'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Create Co-Admin Account
+                </button>
+              </form>
+
+              {/* Co-Admins List */}
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06] flex items-center justify-between">
+                  <h2 className="text-sm font-bold">Active &amp; Disabled Co-Admins ({coAdmins.length})</h2>
+                </div>
+                {coAdmins.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">
+                    No Co-Admins created yet. Use the form above to add one using Name &amp; Password.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {coAdmins.map((ca) => (
+                      <div
+                        key={ca.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-[#181818]">{ca.name}</p>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                ca.active ? 'text-emerald-700' : 'text-red-600'
+                              }`}
+                            >
+                              · {ca.active ? 'Active' : 'Disabled'}
+                            </span>
+                          </div>
+                          <p className="text-xs font-mono text-[#666] mt-0.5">
+                            Login Name: {ca.name} (key: {ca.usernameKey})
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleCoAdminActive(ca)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                              ca.active
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                          >
+                            {ca.active ? 'Disable' : 'Activate'}
+                          </button>
+
+                          {resetTargetId === ca.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                value={resetPassValue}
+                                onChange={(e) => setResetPassValue(e.target.value)}
+                                placeholder="New password"
+                                className="px-2.5 py-1.5 rounded-lg border border-black/15 text-xs w-32"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (resetPassValue.trim().length < 4) return;
+                                  await resetCoAdminPassword(ca, resetPassValue);
+                                  setResetTargetId(null);
+                                  setResetPassValue('');
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#A50050] text-white text-xs font-semibold"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setResetTargetId(null)}
+                                className="p-1.5 text-[#666]"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetTargetId(ca.id);
+                                setResetPassValue('');
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-black/15 text-xs font-semibold text-[#333]"
+                            >
+                              Reset Password
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => deleteCoAdmin(ca.id)}
+                            aria-label="Delete Co-Admin"
+                            className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: COURSES & LESSONS ================= */}
+          {section === 'courses' && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">Courses &amp; Recorded Lectures</h1>
+                  <p className="text-xs text-[#666]">
+                    Attach Cloudinary video links, Zoom recording URLs, and Cloudinary PDF notes per lesson.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openCourseEditor()}
+                  className="px-4 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Course
+                </button>
+              </div>
+
+              {courseFormOpen && (
+                <form
+                  onSubmit={handleSaveCourse}
+                  className="bg-white rounded-xl p-5 border border-[#A50050]/30 space-y-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold">
+                      {editingCourse ? `Edit Course: ${editingCourse.shortCode}` : 'Create New Course'}
+                    </h2>
+                    <button type="button" onClick={() => setCourseFormOpen(false)}>
+                      <X className="w-4 h-4 text-[#666]" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      value={cCode}
+                      onChange={(e) => setCCode(e.target.value)}
+                      placeholder="Short Code (e.g. CFD)"
+                      required
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      value={cName}
+                      onChange={(e) => setCName(e.target.value)}
+                      placeholder="Full Course Title"
+                      required
+                      className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <select
+                      value={cCategory}
+                      onChange={(e) => setCCategory(e.target.value as CourseItem['category'])}
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                    >
+                      <option>Fashion Design</option>
+                      <option>Boutique Management</option>
+                      <option>Dress Making</option>
+                      <option>Textile Design</option>
+                      <option>Interior Design</option>
+                    </select>
+                    <input
+                      value={cDuration}
+                      onChange={(e) => setCDuration(e.target.value)}
+                      placeholder="Duration (e.g. 6 Months)"
+                      required
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      value={cFaculty}
+                      onChange={(e) => setCFaculty(e.target.value)}
+                      placeholder="Lead Faculty Name"
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      type="number"
+                      value={cFees}
+                      onChange={(e) => setCFees(e.target.value)}
+                      placeholder="Total Fees (INR)"
+                      required
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      type="number"
+                      value={cAdmFee}
+                      onChange={(e) => setCAdmFee(e.target.value)}
+                      placeholder="Admission Fee (INR)"
+                      required
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <label className="flex items-center gap-2 text-xs font-semibold px-2">
+                      <input
+                        type="checkbox"
+                        checked={cFeatured}
+                        onChange={(e) => setCFeatured(e.target.checked)}
+                      />
+                      Show on Home Grid
+                    </label>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      value={cImage}
+                      onChange={(e) => setCImage(e.target.value)}
+                      placeholder="Cloudinary Cover Image URL"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <CloudinaryUploadBtn
+                      accept="image/*"
+                      resourceType="image"
+                      label="Upload Cover"
+                      onUploaded={setCImage}
+                    />
+                  </div>
+
+                  <textarea
+                    rows={3}
+                    value={cDesc}
+                    onChange={(e) => setCDesc(e.target.value)}
+                    placeholder="Course description..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                  >
+                    Save Course to Firebase
+                  </button>
+                </form>
+              )}
+
+              {/* Courses List + Lesson Video/PDF Link Adder */}
+              <div className="space-y-3">
+                {courses.map((course) => {
+                  const totalLessons = course.modules.reduce((s, m) => s + m.lessons.length, 0);
+                  const isAddingLesson = lessonCourseId === course.id;
+
+                  return (
+                    <div
+                      key={course.id}
+                      className="bg-white rounded-xl border border-black/[0.08] overflow-hidden"
+                    >
+                      <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-16 h-12 rounded-lg overflow-hidden bg-[#F9E4EF] shrink-0">
+                            <SafeImage
+                              src={course.image}
+                              alt={course.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#181818] truncate">
+                              {course.shortCode} · {course.name}
+                            </p>
+                            <p className="text-xs text-[#666] tabular-nums">
+                              {course.category} · {course.duration} · {course.feesFormatted} ·{' '}
+                              {totalLessons} Lessons
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setLessonCourseId(isAddingLesson ? null : course.id)}
+                            className="px-3 py-1.5 rounded-lg bg-[#F9E4EF] text-[#A50050] text-xs font-semibold"
+                          >
+                            + Add Video / Zoom Lecture
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCourseEditor(course)}
+                            className="px-3 py-1.5 rounded-lg border border-black/15 text-xs font-semibold"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteCourse(course.id)}
+                            aria-label="Delete course"
+                            className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isAddingLesson && (
+                        <form
+                          onSubmit={handleAddLessonToCourse}
+                          className="px-4 pb-4 pt-3 border-t border-black/[0.06] bg-[#FAF7F9] space-y-2.5"
+                        >
+                          <p className="text-xs font-bold text-[#A50050]">
+                            Add Recorded Lecture to {course.shortCode}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input
+                              value={lTitle}
+                              onChange={(e) => setLTitle(e.target.value)}
+                              placeholder="Lesson Title"
+                              required
+                              className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                            />
+                            <input
+                              value={lDuration}
+                              onChange={(e) => setLDuration(e.target.value)}
+                              placeholder="Duration (e.g. 35 min)"
+                              className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                            />
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              value={lVideoUrl}
+                              onChange={(e) => setLVideoUrl(e.target.value)}
+                              placeholder="Cloudinary MP4 Video URL OR Zoom Recording Link"
+                              className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                            />
+                            <CloudinaryUploadBtn
+                              accept="video/*"
+                              resourceType="video"
+                              label="Upload Video"
+                              onUploaded={setLVideoUrl}
+                            />
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              value={lNotesUrl}
+                              onChange={(e) => setLNotesUrl(e.target.value)}
+                              placeholder="Cloudinary PDF Notes Link (Optional)"
+                              className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                            />
+                            <CloudinaryUploadBtn
+                              accept=".pdf"
+                              resourceType="raw"
+                              label="Upload PDF"
+                              onUploaded={setLNotesUrl}
+                            />
+                          </div>
+                          <input
+                            value={lDesc}
+                            onChange={(e) => setLDesc(e.target.value)}
+                            placeholder="Short lesson summary"
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="submit"
+                              className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                            >
+                              Save Lecture
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLessonCourseId(null)}
+                              className="px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: LIVE CLASSES (WEBRTC + ZOOM + RECORDINGS) ================= */}
+          {section === 'live' && (
+            <div className="space-y-5">
+              <div>
+                <h1 className="text-xl font-bold text-[#181818]">
+                  Live Classes (WebRTC Studio &amp; Zoom Links)
+                </h1>
+                <p className="text-xs text-[#666]">
+                  Host built-in WebRTC live classes directly from your browser, share Zoom live
+                  links, or publish Zoom / Cloudinary recorded lectures.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleCreateLiveClass}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3.5"
+              >
+                <h2 className="text-sm font-bold text-[#181818]">Schedule / Add Live or Recorded Class</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={lcTitle}
+                    onChange={(e) => setLcTitle(e.target.value)}
+                    placeholder="Session Title (e.g. Bridal Draping Live Studio)"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={lcCourse}
+                    onChange={(e) => setLcCourse(e.target.value)}
+                    placeholder="Course Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={lcFaculty}
+                    onChange={(e) => setLcFaculty(e.target.value)}
+                    placeholder="Faculty Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={lcDate}
+                      onChange={(e) => setLcDate(e.target.value)}
+                      placeholder="Date (Today / 05 Dec)"
+                      className="px-3 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      value={lcTime}
+                      onChange={(e) => setLcTime(e.target.value)}
+                      placeholder="Time (04:00 PM)"
+                      className="px-3 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                  <select
+                    value={lcDelivery}
+                    onChange={(e) =>
+                      setLcDelivery(e.target.value as 'webrtc' | 'zoom' | 'recording')
+                    }
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option value="webrtc">WebRTC Built-in Live Studio (Firebase Signaling)</option>
+                    <option value="zoom">Zoom Meeting Link</option>
+                    <option value="recording">Recorded Lecture (Cloudinary / Zoom Recording Link)</option>
+                  </select>
+                  <select
+                    value={lcStatus}
+                    onChange={(e) => setLcStatus(e.target.value as LiveClassItem['status'])}
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option value="live">Live Now</option>
+                    <option value="upcoming">Upcoming</option>
+                    <option value="recorded">Recorded</option>
+                  </select>
+                </div>
+
+                <input
+                  value={lcZoomLink}
+                  onChange={(e) => setLcZoomLink(e.target.value)}
+                  placeholder="Zoom Meeting Link (https://zoom.us/j/...) — Optional"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={lcRecordingUrl}
+                    onChange={(e) => setLcRecordingUrl(e.target.value)}
+                    placeholder="Recorded Lecture URL (Cloudinary MP4 / Zoom Cloud Recording Link)"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <CloudinaryUploadBtn
+                    accept="video/*"
+                    resourceType="video"
+                    label="Upload Recording"
+                    onUploaded={setLcRecordingUrl}
+                  />
+                </div>
+
+                <input
+                  value={lcSummary}
+                  onChange={(e) => setLcSummary(e.target.value)}
+                  placeholder="Topic summary for students..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Save Live Class
+                </button>
+              </form>
+
+              <div className="space-y-3">
+                {liveClasses.map((cls) => (
+                  <div
+                    key={cls.id}
+                    className="bg-white rounded-xl p-4 border border-black/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#A50050] uppercase">
+                        {cls.status} · {cls.deliveryMode || 'webrtc'} · {cls.date} {cls.time}
+                      </p>
+                      <h3 className="text-sm font-bold text-[#181818] truncate mt-0.5">{cls.title}</h3>
+                      <p className="text-xs text-[#666] truncate">
+                        {cls.faculty} · {cls.courseName}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setBroadcastingClass(cls)}
+                        className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        Go Live (WebRTC)
+                      </button>
+
+                      {cls.zoomLink && (
+                        <a
+                          href={cls.zoomLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Zoom
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveLiveClass({
+                            ...cls,
+                            status: cls.status === 'live' ? 'recorded' : 'live',
+                          })
+                        }
+                        className="px-3 py-2 rounded-xl border border-black/15 text-xs font-semibold"
+                      >
+                        Mark {cls.status === 'live' ? 'Recorded' : 'Live'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => deleteLiveClass(cls.id)}
+                        className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: STUDY MATERIALS (CLOUDINARY PDF) ================= */}
+          {section === 'materials' && (
+            <div className="space-y-5">
+              <div>
+                <h1 className="text-xl font-bold text-[#181818]">Study Materials (Cloudinary PDFs)</h1>
+                <p className="text-xs text-[#666]">
+                  Paste Cloudinary PDF URLs or upload directly to distribute study guides instantly.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleCreateMaterial}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={mTitle}
+                    onChange={(e) => setMTitle(e.target.value)}
+                    placeholder="Handbook / PDF Title"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <select
+                    value={mCategory}
+                    onChange={(e) =>
+                      setMCategory(e.target.value as StudyMaterialItem['category'])
+                    }
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option>Fashion Design</option>
+                    <option>Textile Design</option>
+                    <option>Pattern Making</option>
+                    <option>Garment Construction</option>
+                    <option>Fashion Illustration</option>
+                  </select>
+                  <input
+                    value={mAuthor}
+                    onChange={(e) => setMAuthor(e.target.value)}
+                    placeholder="Author / Faculty"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      value={mPages}
+                      onChange={(e) => setMPages(e.target.value)}
+                      placeholder="Pages"
+                      className="px-3 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                    <input
+                      value={mSize}
+                      onChange={(e) => setMSize(e.target.value)}
+                      placeholder="Size (e.g. 3.2 MB)"
+                      className="px-3 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={mPdfUrl}
+                    onChange={(e) => setMPdfUrl(e.target.value)}
+                    placeholder="Cloudinary PDF URL (https://res.cloudinary.com/.../notes.pdf)"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <CloudinaryUploadBtn
+                    accept=".pdf"
+                    resourceType="raw"
+                    label="Upload PDF"
+                    onUploaded={setMPdfUrl}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Publish Study Material
+                </button>
+              </form>
+
+              <div className="space-y-2.5">
+                {studyMaterials.map((m) => (
+                  <div
+                    key={m.id}
+                    className="bg-white rounded-xl p-4 border border-black/[0.08] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#181818] truncate">{m.title}</p>
+                      <p className="text-xs text-[#666] truncate">
+                        {m.category} · {m.pages} Pages · {m.pdfUrl ? 'Cloudinary Linked' : 'Built-in Notes'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {m.pdfUrl && (
+                        <a
+                          href={m.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-[#F9E4EF] text-[#A50050] text-xs font-semibold"
+                        >
+                          Open PDF
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => deleteStudyMaterial(m.id)}
+                        className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: ONLINE TESTS ================= */}
+          {section === 'tests' && (
+            <div className="space-y-5">
+              <h1 className="text-xl font-bold text-[#181818]">Online MCQ Exams Builder</h1>
+
+              <form
+                onSubmit={handleCreateTest}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={tTitle}
+                    onChange={(e) => setTTitle(e.target.value)}
+                    placeholder="Exam Title"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={tCourse}
+                    onChange={(e) => setTCourse(e.target.value)}
+                    placeholder="Course Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    type="number"
+                    value={tDuration}
+                    onChange={(e) => setTDuration(e.target.value)}
+                    placeholder="Duration (Minutes)"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    type="number"
+                    value={tPassing}
+                    onChange={(e) => setTPassing(e.target.value)}
+                    placeholder="Passing %"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+
+                {/* Add Question Box */}
+                <div className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-2.5">
+                  <p className="text-xs font-bold text-[#A50050]">
+                    Add MCQ Question ({tQuestions.length} added)
+                  </p>
+                  <input
+                    value={qPrompt}
+                    onChange={(e) => setQPrompt(e.target.value)}
+                    placeholder="Question prompt..."
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <input
+                        key={idx}
+                        value={qOpts[idx]}
+                        onChange={(e) => {
+                          const next: [string, string, string, string] = [...qOpts] as [
+                            string,
+                            string,
+                            string,
+                            string
+                          ];
+                          next[idx] = e.target.value;
+                          setQOpts(next);
+                        }}
+                        placeholder={`Option ${['A', 'B', 'C', 'D'][idx]}`}
+                        className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      value={qCorrect}
+                      onChange={(e) => setQCorrect(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                    >
+                      <option value={0}>Correct: Option A</option>
+                      <option value={1}>Correct: Option B</option>
+                      <option value={2}>Correct: Option C</option>
+                      <option value={3}>Correct: Option D</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleAddQuestionDraft}
+                      className="px-4 py-2 rounded-xl bg-[#181818] text-white text-xs font-semibold"
+                    >
+                      + Add Question
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                >
+                  Publish Online Test ({tQuestions.length} Questions)
+                </button>
+              </form>
+
+              <div className="space-y-2.5">
+                {onlineTests.map((t) => (
+                  <div
+                    key={t.id}
+                    className="bg-white rounded-xl p-4 border border-black/[0.08] flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-[#181818]">{t.title}</p>
+                      <p className="text-xs text-[#666] tabular-nums">
+                        {t.courseName} · {t.questions.length} MCQs · {t.durationMinutes} min · Pass {t.passingPercent}%
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteOnlineTest(t.id)}
+                      className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: EVENTS ================= */}
+          {section === 'events' && (
+            <div className="space-y-5">
+              <h1 className="text-xl font-bold text-[#181818]">Fashion Events &amp; Workshops</h1>
+
+              <form
+                onSubmit={handleCreateEvent}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={eName}
+                    onChange={(e) => setEName(e.target.value)}
+                    placeholder="Event Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={eSubtitle}
+                    onChange={(e) => setESubtitle(e.target.value)}
+                    placeholder="Subtitle / Tagline"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={eDate}
+                    onChange={(e) => setEDate(e.target.value)}
+                    placeholder="Date"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={eLocation}
+                    onChange={(e) => setELocation(e.target.value)}
+                    placeholder="City / Location"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={eVenue}
+                    onChange={(e) => setEVenue(e.target.value)}
+                    placeholder="Venue"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    type="number"
+                    value={eFee}
+                    onChange={(e) => setEFee(e.target.value)}
+                    placeholder="Fee (0 for Free)"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={eBanner}
+                    onChange={(e) => setEBanner(e.target.value)}
+                    placeholder="Cloudinary Banner Image URL"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <CloudinaryUploadBtn
+                    accept="image/*"
+                    resourceType="image"
+                    label="Upload Banner"
+                    onUploaded={setEBanner}
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={eDesc}
+                  onChange={(e) => setEDesc(e.target.value)}
+                  placeholder="Event description..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                >
+                  Publish Event
+                </button>
+              </form>
+
+              <div className="space-y-2.5">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="bg-white rounded-xl p-4 border border-black/[0.08] flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-sm font-bold">{ev.name}</p>
+                      <p className="text-xs text-[#666]">
+                        {ev.date} · {ev.location} ·{' '}
+                        {allEventRegistrations.filter((r) => r.eventId === ev.id).length} Registered
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteEvent(ev.id)}
+                      className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: ADMISSIONS & CERTIFICATES ================= */}
+          {section === 'admissions' && (
+            <div className="space-y-6">
+              <h1 className="text-xl font-bold text-[#181818]">
+                Student Admissions &amp; Verified Certificates
+              </h1>
+
+              {/* Issue Certificate Form */}
+              <form
+                onSubmit={handleIssueCertificate}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3"
+              >
+                <h2 className="text-sm font-bold flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#A50050]" />
+                  Issue Verified Digital Certificate
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {allStudents.length > 0 && (
+                    <select
+                      value={certStudentUid}
+                      onChange={(e) => {
+                        const uid = e.target.value;
+                        setCertStudentUid(uid);
+                        const st = allStudents.find((s) => s.uid === uid);
+                        if (st) setCertStudentName(st.name);
+                      }}
+                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                    >
+                      <option value="">Select Registered Student (Optional)</option>
+                      {allStudents.map((s) => (
+                        <option key={s.uid} value={s.uid}>
+                          {s.name} ({s.email})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <input
+                    value={certStudentName}
+                    onChange={(e) => setCertStudentName(e.target.value)}
+                    placeholder="Student Full Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={certCourseName}
+                    onChange={(e) => setCertCourseName(e.target.value)}
+                    placeholder="Completed Course Name"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={certGrade}
+                    onChange={(e) => setCertGrade(e.target.value)}
+                    placeholder="Grade (e.g. Distinction A+)"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                >
+                  Issue Certificate ({allCertificates.length} Issued)
+                </button>
+              </form>
+
+              {/* Admissions List */}
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06]">
+                  <h2 className="text-sm font-bold">
+                    Admission Applications ({allAdmissions.length})
+                  </h2>
+                </div>
+                {allAdmissions.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">
+                    No student admission forms submitted to Firebase yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {allAdmissions.map((adm) => (
+                      <div
+                        key={adm.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-sm font-bold">
+                            {adm.fullName} · <span className="text-[#A50050]">{adm.courseName}</span>
+                          </p>
+                          <p className="text-xs text-[#666]">
+                            {adm.mobile} · {adm.email} · {adm.city} · Status:{' '}
+                            <span className="font-bold text-[#181818]">{adm.status}</span>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => updateAdmissionStatus(adm.id, 'Approved')}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateAdmissionStatus(adm.id, 'Rejected')}
+                            className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: SUPPORT & BROADCASTS ================= */}
+          {section === 'support' && (
+            <div className="space-y-6">
+              <h1 className="text-xl font-bold text-[#181818]">
+                Support Desk &amp; Student Broadcasts
+              </h1>
+
+              {/* Broadcast Alert */}
+              <form
+                onSubmit={handleBroadcast}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3"
+              >
+                <h2 className="text-sm font-bold flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-[#A50050]" />
+                  Send Broadcast Notification to All Students
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <select
+                    value={bCategory}
+                    onChange={(e) =>
+                      setBCategory(e.target.value as NotificationItem['category'])
+                    }
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option value="Courses">Courses</option>
+                    <option value="Events">Events</option>
+                    <option value="Exams">Exams</option>
+                    <option value="Payments">Payments</option>
+                  </select>
+                  <input
+                    value={bTitle}
+                    onChange={(e) => setBTitle(e.target.value)}
+                    placeholder="Notification Headline"
+                    required
+                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={bDesc}
+                  onChange={(e) => setBDesc(e.target.value)}
+                  placeholder="Write announcement message..."
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                >
+                  Send to All Students
+                </button>
+              </form>
+
+              {/* Tickets Queue */}
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06]">
+                  <h2 className="text-sm font-bold">Student Support Tickets ({allTickets.length})</h2>
+                </div>
+                {allTickets.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">No student tickets yet.</p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {allTickets.map((tkt) => (
+                      <div key={tkt.id} className="p-4 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono font-bold text-[#A50050]">
+                            {tkt.id} · {tkt.studentName || 'Student'}
+                          </span>
+                          <span className="font-bold">{tkt.status}</span>
+                        </div>
+                        <p className="text-sm font-bold">{tkt.subject}</p>
+                        <p className="text-xs text-[#555]">{tkt.description}</p>
+                        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                          <input
+                            value={replyMap[tkt.id] ?? tkt.reply ?? ''}
+                            onChange={(e) =>
+                              setReplyMap((prev) => ({ ...prev, [tkt.id]: e.target.value }))
+                            }
+                            placeholder="Write official IFDA reply..."
+                            className="flex-1 px-3 py-2 rounded-xl border border-black/15 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              replySupportTicket(
+                                tkt.id,
+                                replyMap[tkt.id] || tkt.reply || 'Resolved by IFDA Admin.',
+                                'Resolved'
+                              )
+                            }
+                            className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                          >
+                            Reply &amp; Resolve
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: CLOUDINARY & SETTINGS ================= */}
+          {section === 'settings' && (
+            <div className="space-y-5 max-w-2xl">
+              <div>
+                <h1 className="text-xl font-bold text-[#181818]">
+                  Cloudinary &amp; Institute Configuration
+                </h1>
+                <p className="text-xs text-[#666] mt-0.5">
+                  Configure your free Cloudinary Cloud Name &amp; Unsigned Upload Preset for direct
+                  1-click image, PDF, and lecture video uploads (or paste Cloudinary links manually
+                  anytime).
+                </p>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await saveInstituteConfig({
+                    cloudinaryCloudName: cloudName.trim(),
+                    cloudinaryUploadPreset: uploadPreset.trim(),
+                    institutePhone: instPhone.trim(),
+                    instituteEmail: instEmail.trim(),
+                  });
+                }}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
+              >
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Cloudinary Cloud Name</label>
+                  <input
+                    value={cloudName}
+                    onChange={(e) => setCloudName(e.target.value)}
+                    placeholder="e.g. dxyz123abc"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Cloudinary Unsigned Upload Preset
+                  </label>
+                  <input
+                    value={uploadPreset}
+                    onChange={(e) => setUploadPreset(e.target.value)}
+                    placeholder="e.g. ifda_unsigned_uploads"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Support Helpline</label>
+                    <input
+                      value={instPhone}
+                      onChange={(e) => setInstPhone(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Support Email</label>
+                    <input
+                      value={instEmail}
+                      onChange={(e) => setInstEmail(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                >
+                  Save Configuration
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, Sparkles, User } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
@@ -88,12 +88,33 @@ export const SplashScreen: React.FC = () => {
    SCREEN 2: LOGIN SCREEN
 ============================================================ */
 export const LoginPage: React.FC = () => {
-  const { loginDemo, navigate, showToast } = useApp();
+  const { loginDemo, signInWithGoogle, adminRole, navigate, showToast } = useApp();
   const [mobile, setMobile] = useState('9811452790');
   const [password, setPassword] = useState('ifda@2026');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const tapTimesRef = useRef<number[]>([]);
+
+  const handleBrandTap = () => {
+    const now = Date.now();
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    tapTimesRef.current = recent;
+    if (recent.length >= 5) {
+      tapTimesRef.current = [];
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setGoogleBusy(true);
+    const user = await signInWithGoogle();
+    setGoogleBusy(false);
+    if (user) {
+      navigate('home');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,20 +135,42 @@ export const LoginPage: React.FC = () => {
           className="w-full h-full object-cover object-right opacity-90"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-transparent flex items-center px-6">
-          <div>
+          <button
+            type="button"
+            onClick={handleBrandTap}
+            className="text-left focus:outline-none select-none"
+          >
             <IfdaLogoMark />
             <p className="text-xs text-[#555] mt-2 font-medium">Student Learning Portal</p>
-          </div>
+          </button>
         </div>
       </div>
 
       <div className="flex-1 px-5 py-6 max-w-md mx-auto w-full">
         <h1 className="text-2xl font-bold text-[#181818]">Welcome Back</h1>
         <p className="text-sm text-[#666] mt-1">
-          Sign in to access your fashion courses, live classes, and certificates.
+          Sign in with Google to sync your courses, WebRTC live classes, and certificates in real time.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={googleBusy}
+          className="mt-5 w-full py-3.5 px-4 rounded-xl bg-[#181818] hover:bg-black text-white text-sm font-semibold shadow-md flex items-center justify-center gap-2.5 active:scale-[0.98] transition disabled:opacity-60"
+        >
+          <span className="w-5 h-5 rounded-full bg-white text-[#181818] font-extrabold text-xs flex items-center justify-center">
+            G
+          </span>
+          <span>{googleBusy ? 'Connecting Google Account...' : 'Continue with Google (Firebase)'}</span>
+        </button>
+
+        <div className="my-5 flex items-center gap-3 text-[11px] font-medium text-[#888]">
+          <div className="flex-1 h-[1px] bg-black/10" />
+          <span>OR CONTINUE WITH STUDENT ID</span>
+          <div className="flex-1 h-[1px] bg-black/10" />
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
               {error}
@@ -238,13 +281,21 @@ export const LoginPage: React.FC = () => {
    SCREEN 3: REGISTER SCREEN
 ============================================================ */
 export const RegisterPage: React.FC = () => {
-  const { registerDemo, navigate } = useApp();
+  const { registerDemo, signInWithGoogle, navigate } = useApp();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  const handleGoogleSignup = async () => {
+    setGoogleBusy(true);
+    const user = await signInWithGoogle();
+    setGoogleBusy(false);
+    if (user) navigate('home');
+  };
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,7 +322,19 @@ export const RegisterPage: React.FC = () => {
         Join IFDA to explore courses, apply online, and attend live design sessions.
       </p>
 
-      <form onSubmit={handleRegister} className="mt-5 space-y-3.5">
+      <button
+        type="button"
+        onClick={handleGoogleSignup}
+        disabled={googleBusy}
+        className="mt-4 w-full py-3 px-4 rounded-xl bg-[#181818] hover:bg-black text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2.5 disabled:opacity-60"
+      >
+        <span className="w-5 h-5 rounded-full bg-white text-[#181818] font-extrabold text-xs flex items-center justify-center">
+          G
+        </span>
+        <span>{googleBusy ? 'Connecting...' : 'Sign up instantly with Google'}</span>
+      </button>
+
+      <form onSubmit={handleRegister} className="mt-4 space-y-3.5">
         {error && (
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
             {error}

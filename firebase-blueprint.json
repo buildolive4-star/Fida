@@ -1,0 +1,547 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student account profile and private PII stored per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "dob": { "type": "string", "maxLength": 30 },
+        "gender": { "type": "string", "maxLength": 30 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "motherName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "pincode": { "type": "string", "maxLength": 20 },
+        "qualification": { "type": "string", "maxLength": 160 },
+        "batch": { "type": "string", "maxLength": 120 },
+        "photo": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "studentId", "email", "createdAt", "updatedAt"]
+    },
+    "CoAdmin": {
+      "title": "CoAdmin",
+      "description": "Co-Admin credential record managed exclusively by the Main Admin (buildolive4@gmail.com).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "usernameKey": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9_\\-]+$" },
+        "passHash": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "usernameKey", "passHash", "active", "permissions", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminSession": {
+      "title": "AdminSession",
+      "description": "Verified Firebase UID to active Co-Admin credential binding.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "coAdminId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["co-admin"] },
+        "providedHash": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "coAdminId", "name", "role", "providedHash", "email", "createdAt", "updatedAt"]
+    },
+    "InstituteConfig": {
+      "title": "InstituteConfig",
+      "description": "Institute-wide Cloudinary unsigned upload configuration and public support details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "cloudinaryCloudName": { "type": "string", "maxLength": 120 },
+        "cloudinaryUploadPreset": { "type": "string", "maxLength": 120 },
+        "institutePhone": { "type": "string", "maxLength": 40 },
+        "instituteEmail": { "type": "string", "maxLength": 160 },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isPublic", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "IFDA fashion course catalog entry with modules, Cloudinary video/PDF URLs, and Zoom recording links.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shortCode": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 180 },
+        "homeDisplayName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "fees": { "type": "number" },
+        "feesFormatted": { "type": "string", "maxLength": 40 },
+        "admissionFee": { "type": "number" },
+        "rating": { "type": "number" },
+        "studentsCount": { "type": "number" },
+        "mode": { "type": "string", "maxLength": 60 },
+        "certificateType": { "type": "string", "maxLength": 120 },
+        "image": { "type": "string", "maxLength": 600 },
+        "featuredOnHome": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "highlights": { "type": "array" },
+        "faculty": { "type": "object" },
+        "modules": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shortCode", "name", "homeDisplayName", "category", "duration", "fees", "feesFormatted", "admissionFee", "isPublished", "createdAt", "updatedAt"]
+    },
+    "LiveClass": {
+      "title": "LiveClass",
+      "description": "Scheduled or live class supporting WebRTC live studio, Zoom meeting links, and Cloudinary/Zoom recorded lectures.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "faculty": { "type": "string", "maxLength": 120 },
+        "facultyPhoto": { "type": "string", "maxLength": 600 },
+        "date": { "type": "string", "maxLength": 60 },
+        "time": { "type": "string", "maxLength": 60 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["upcoming", "live", "recorded"] },
+        "attendees": { "type": "number" },
+        "thumbnail": { "type": "string", "maxLength": 600 },
+        "topicSummary": { "type": "string", "maxLength": 1000 },
+        "deliveryMode": { "type": "string", "enum": ["webrtc", "zoom", "recording"] },
+        "zoomLink": { "type": "string", "maxLength": 600 },
+        "recordingUrl": { "type": "string", "maxLength": 600 },
+        "webrtcRoomId": { "type": "string", "maxLength": 128 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "courseName", "faculty", "status", "deliveryMode", "isPublished", "createdAt", "updatedAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Course PDF handbook or notes hosted on Cloudinary or built-in preview.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 60 },
+        "fileType": { "type": "string", "enum": ["PDF"] },
+        "pages": { "type": "number" },
+        "fileSize": { "type": "string", "maxLength": 30 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "pdfUrl": { "type": "string", "maxLength": 600 },
+        "updatedAtLabel": { "type": "string", "maxLength": 60 },
+        "author": { "type": "string", "maxLength": 120 },
+        "previewSections": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "fileType", "fileName", "isPublished", "createdAt", "updatedAt"]
+    },
+    "OnlineTest": {
+      "title": "OnlineTest",
+      "description": "Online MCQ exam configured by institute administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["available", "upcoming", "completed"] },
+        "questionsCount": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "passingPercent": { "type": "number" },
+        "scheduledDate": { "type": "string", "maxLength": 80 },
+        "questions": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "courseName", "status", "durationMinutes", "passingPercent", "isPublished", "createdAt", "updatedAt"]
+    },
+    "FashionEvent": {
+      "title": "FashionEvent",
+      "description": "IFDA fashion show, runway exhibition, or design workshop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 180 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "date": { "type": "string", "maxLength": 60 },
+        "time": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 120 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "fee": { "type": "number" },
+        "feeLabel": { "type": "string", "maxLength": 120 },
+        "organizer": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["upcoming", "past"] },
+        "featuredOnHome": { "type": "boolean" },
+        "banner": { "type": "string", "maxLength": 600 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "highlights": { "type": "array" },
+        "gallery": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "date", "location", "status", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Student admission application with personal and document references.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseName": { "type": "string", "maxLength": 180 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "motherName": { "type": "string", "maxLength": 120 },
+        "dob": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "maxLength": 30 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "pincode": { "type": "string", "maxLength": 20 },
+        "qualification": { "type": "string", "maxLength": 160 },
+        "schoolCollege": { "type": "string", "maxLength": 180 },
+        "passingYear": { "type": "string", "maxLength": 20 },
+        "percentage": { "type": "string", "maxLength": 30 },
+        "photoFile": { "type": "string", "maxLength": 500 },
+        "idProofFile": { "type": "string", "maxLength": 500 },
+        "eduCertFile": { "type": "string", "maxLength": 500 },
+        "admissionFee": { "type": "number" },
+        "status": { "type": "string", "enum": ["Submitted", "Approved", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "courseId", "courseName", "fullName", "mobile", "email", "status", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Active or completed student enrollment and lesson completion tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "enrolledDate": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["ongoing", "completed"] },
+        "completedLessonIds": { "type": "array" },
+        "totalLessons": { "type": "number" },
+        "batchCode": { "type": "string", "maxLength": 60 },
+        "nextClassText": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "courseId", "status", "completedLessonIds", "totalLessons", "createdAt", "updatedAt"]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Student exam submission and scorecard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "testId": { "type": "string", "maxLength": 128 },
+        "testTitle": { "type": "string", "maxLength": 180 },
+        "totalQuestions": { "type": "number" },
+        "correctAnswers": { "type": "number" },
+        "wrongAnswers": { "type": "number" },
+        "unanswered": { "type": "number" },
+        "marksObtained": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "submittedAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "testId", "testTitle", "totalQuestions", "percentage", "passed", "createdAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Student event pass registration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "passId": { "type": "string", "maxLength": 60 },
+        "participantName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "category": { "type": "string", "maxLength": 100 },
+        "registeredAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "eventId", "passId", "participantName", "category", "createdAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "QR-verified student certificate issued by IFDA.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "certificateNo": { "type": "string", "maxLength": 80 },
+        "courseName": { "type": "string", "maxLength": 180 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "completionDate": { "type": "string", "maxLength": 60 },
+        "grade": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Verified"] },
+        "directorName": { "type": "string", "maxLength": 120 },
+        "credentialHash": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "certificateNo", "courseName", "studentName", "status", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Student support inquiry and admin reply thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "reply": { "type": "string", "maxLength": 2000 },
+        "attachmentName": { "type": "string", "maxLength": 300 },
+        "createdAtLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "subject", "category", "description", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Broadcast or user-specific student notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "audience": { "type": "string", "enum": ["all", "user"] },
+        "category": { "type": "string", "enum": ["Courses", "Payments", "Events", "Exams"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 800 },
+        "date": { "type": "string", "maxLength": 60 },
+        "read": { "type": "boolean" },
+        "targetScreen": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "audience", "category", "title", "description", "read", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Student fee payment receipt record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "receiptNo": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 180 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 60 },
+        "method": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Paid", "Pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "receiptNo", "title", "amount", "status", "createdAt"]
+    },
+    "PortfolioWork": {
+      "title": "PortfolioWork",
+      "description": "Student fashion portfolio design piece with Cloudinary photo URL.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "season": { "type": "string", "maxLength": 80 },
+        "fabricNote": { "type": "string", "maxLength": 500 },
+        "image": { "type": "string", "maxLength": 600 },
+        "createdAtLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "category", "image", "createdAt"]
+    },
+    "WebrtcRoom": {
+      "title": "WebrtcRoom",
+      "description": "Active WebRTC live classroom broadcast room managed by faculty/admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 120 },
+        "isLive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "title", "hostUid", "hostName", "isLive", "createdAt", "updatedAt"]
+    },
+    "WebrtcPeer": {
+      "title": "WebrtcPeer",
+      "description": "Peer signaling handshake (SDP offer/answer) between host and one student.",
+      "type": "object",
+      "properties": {
+        "peerId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "offerSdp": { "type": "string", "maxLength": 20000 },
+        "offerType": { "type": "string", "maxLength": 20 },
+        "answerSdp": { "type": "string", "maxLength": 20000 },
+        "answerType": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["joining", "offered", "connected", "left"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["peerId", "userId", "studentName", "status", "createdAt", "updatedAt"]
+    },
+    "WebrtcCandidate": {
+      "title": "WebrtcCandidate",
+      "description": "WebRTC ICE candidate exchanged via Firestore signaling.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string", "maxLength": 2000 },
+        "sdpMid": { "type": "string", "maxLength": 60 },
+        "sdpMLineIndex": { "type": "number" },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidate", "senderUid", "createdAt"]
+    },
+    "WebrtcMessage": {
+      "title": "WebrtcMessage",
+      "description": "Real-time live classroom chat message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["admin", "student"] },
+        "text": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderUid", "senderName", "senderRole", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile and PII isolated to owner and admins."
+    },
+    "/coAdmins/{coAdminId}": {
+      "schema": { "$ref": "#/entities/CoAdmin" },
+      "description": "Co-Admin accounts created with Name + Password hash exclusively by Main Admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminSession" },
+      "description": "Active Co-Admin UID sessions verified against coAdmins password hash."
+    },
+    "/instituteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/InstituteConfig" },
+      "description": "Institute public config including Cloudinary cloud name and unsigned upload preset."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Published IFDA courses with Cloudinary video/PDF and Zoom recording URLs."
+    },
+    "/liveClasses/{classId}": {
+      "schema": { "$ref": "#/entities/LiveClass" },
+      "description": "Live classes (WebRTC rooms, Zoom meeting links, recorded lectures)."
+    },
+    "/studyMaterials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Study material PDFs with Cloudinary URLs."
+    },
+    "/onlineTests/{testId}": {
+      "schema": { "$ref": "#/entities/OnlineTest" },
+      "description": "MCQ online exams."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/FashionEvent" },
+      "description": "IFDA fashion runway events and workshops."
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/Admission" },
+      "description": "Student admission applications."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Student enrolled courses and completed lesson tracking."
+    },
+    "/examResults/{resultId}": {
+      "schema": { "$ref": "#/entities/ExamResult" },
+      "description": "Student online test results."
+    },
+    "/eventRegistrations/{regId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Student fashion event passes."
+    },
+    "/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Verified IFDA student certificates."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Student support tickets and admin responses."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Broadcast and student-specific notifications."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Student payment receipts."
+    },
+    "/portfolio/{workId}": {
+      "schema": { "$ref": "#/entities/PortfolioWork" },
+      "description": "Student fashion portfolio items."
+    },
+    "/webrtcRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/WebrtcRoom" },
+      "description": "Active WebRTC broadcast room metadata."
+    },
+    "/webrtcRooms/{roomId}/peers/{peerId}": {
+      "schema": { "$ref": "#/entities/WebrtcPeer" },
+      "description": "Per-student WebRTC SDP offer/answer signaling doc."
+    },
+    "/webrtcRooms/{roomId}/peers/{peerId}/hostCandidates/{candId}": {
+      "schema": { "$ref": "#/entities/WebrtcCandidate" },
+      "description": "Host ICE candidates for a student peer."
+    },
+    "/webrtcRooms/{roomId}/peers/{peerId}/guestCandidates/{candId}": {
+      "schema": { "$ref": "#/entities/WebrtcCandidate" },
+      "description": "Student ICE candidates for the host."
+    },
+    "/webrtcRooms/{roomId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/WebrtcMessage" },
+      "description": "Real-time live classroom chat messages."
+    }
+  }
+}

@@ -12,17 +12,21 @@ import {
   FileCheck,
   Headphones,
   Image as ImageIcon,
+  LogIn,
   LogOut,
   Plus,
   Settings,
+  ShieldCheck,
   Smartphone,
   Sparkles,
+  Upload,
   User,
 } from 'lucide-react';
 import { ASSETS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { ScreenId } from '../types/app';
+import { uploadToCloudinary } from '../utils/cloudinary';
 
 /* ============================================================
    SCREEN 24: STUDENT NOTIFICATIONS PAGE
@@ -110,7 +114,16 @@ export const NotificationsPage: React.FC = () => {
    SCREEN 25: MY PROFILE PAGE
 ============================================================ */
 export const MyProfilePage: React.FC = () => {
-  const { profile, enrolledCourses, certificates, navigate, logoutDemo } = useApp();
+  const {
+    profile,
+    enrolledCourses,
+    certificates,
+    navigate,
+    logoutDemo,
+    firebaseUser,
+    signInWithGoogle,
+    adminRole,
+  } = useApp();
 
   const menuItems: { label: string; sub: string; screen: ScreenId; icon: React.ReactNode }[] = [
     {
@@ -211,6 +224,46 @@ export const MyProfilePage: React.FC = () => {
 
       {/* Menu List */}
       <div className="px-4 -mt-3 space-y-3">
+        {!firebaseUser && (
+          <div className="bg-white rounded-2xl p-4 border border-[#A50050]/25 shadow-xs flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#181818]">Sync Account with Firebase</p>
+              <p className="text-[11px] text-[#666] mt-0.5">
+                Sign in with Google to save courses, exams, and join WebRTC live classes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="px-3.5 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Sign In
+            </button>
+          </div>
+        )}
+
+        {adminRole !== 'none' && (
+          <button
+            type="button"
+            onClick={() => navigate('admin-dashboard')}
+            className="w-full px-4 py-3.5 rounded-2xl bg-[#181818] text-white flex items-center justify-between gap-3 shadow-sm hover:bg-black transition"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white/10 text-[#D4A017] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-bold">Open IFDA Admin Panel</p>
+                <p className="text-[11px] text-white/70">
+                  Signed in as {adminRole === 'main-admin' ? 'Main Admin' : 'Co-Admin'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#D4A017] shrink-0" />
+          </button>
+        )}
+
         <div className="bg-white rounded-2xl border border-black/[0.06] divide-y divide-black/[0.05] shadow-xs overflow-hidden">
           {menuItems.map((item) => (
             <button
@@ -480,24 +533,50 @@ export const AttendancePage: React.FC = () => {
    SCREEN 29: FASHION PORTFOLIO PAGE
 ============================================================ */
 export const FashionPortfolioPage: React.FC = () => {
-  const { portfolio, addPortfolioWork } = useApp();
+  const { portfolio, addPortfolioWork, instituteConfig, showToast } = useApp();
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Bridal Couture');
   const [fabricNote, setFabricNote] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleUploadImage = async (file?: File) => {
+    if (!file) return;
+    if (!instituteConfig.cloudinaryCloudName || !instituteConfig.cloudinaryUploadPreset) {
+      showToast('Paste a Cloudinary image URL below (or ask Admin to configure Cloudinary Upload Preset).');
+      return;
+    }
+    setUploading(true);
+    try {
+      const secureUrl = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName,
+        instituteConfig.cloudinaryUploadPreset,
+        'image'
+      );
+      setImageUrl(secureUrl);
+      showToast('Portfolio image uploaded to Cloudinary!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Cloudinary upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    addPortfolioWork({
+    await addPortfolioWork({
       title,
       category,
       season: 'Winter Showcase 2026',
       fabricNote: fabricNote || 'Handcrafted silk organza & bespoke studio drape',
-      image: ASSETS.COURSE_ACFD,
+      image: imageUrl.trim() || ASSETS.COURSE_ACFD,
     });
     setTitle('');
     setFabricNote('');
+    setImageUrl('');
     setAdding(false);
   };
 
@@ -547,6 +626,26 @@ export const FashionPortfolioPage: React.FC = () => {
               placeholder="Fabric & craftsmanship notes"
               className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
+            <div className="flex gap-2">
+              <input
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Cloudinary Image URL (optional)"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+              />
+              {instituteConfig.cloudinaryCloudName && instituteConfig.cloudinaryUploadPreset && (
+                <label className="px-3 py-2.5 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  {uploading ? 'Uploading...' : 'Upload'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handleUploadImage(e.target.files?.[0])}
+                  />
+                </label>
+              )}
+            </div>
             <div className="flex gap-2">
               <button
                 type="submit"

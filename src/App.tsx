@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   BottomNavBar,
   MainHeader,
@@ -40,20 +41,24 @@ import {
   NotificationsPage,
   SettingsPage,
 } from './pages/ProfileAccountPages';
+import { AdminDashboardPage, AdminGatePage } from './pages/AdminPages';
 
 const AppRouter: React.FC = () => {
   const { route, settings } = useApp();
 
   const isAuthScreen =
     route.screen === 'splash' || route.screen === 'login' || route.screen === 'register';
+  const isAdminScreen =
+    route.screen === 'admin-gate' || route.screen === 'admin-dashboard';
 
   const showMainHeader =
-    route.screen === 'home' ||
-    route.screen === 'my-courses' ||
-    route.screen === 'events' ||
-    route.screen === 'certificates' ||
-    route.screen === 'support' ||
-    route.screen === 'my-profile';
+    !isAdminScreen &&
+    (route.screen === 'home' ||
+      route.screen === 'my-courses' ||
+      route.screen === 'events' ||
+      route.screen === 'certificates' ||
+      route.screen === 'support' ||
+      route.screen === 'my-profile');
 
   const renderScreen = () => {
     switch (route.screen) {
@@ -117,10 +122,23 @@ const AppRouter: React.FC = () => {
         return <FashionPortfolioPage />;
       case 'settings':
         return <SettingsPage />;
+      case 'admin-gate':
+        return <AdminGatePage />;
+      case 'admin-dashboard':
+        return <AdminDashboardPage />;
       default:
         return <HomePage />;
     }
   };
+
+  if (isAdminScreen) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#F6F1F4]">
+        <main className="min-h-[100dvh] w-full flex flex-col">{renderScreen()}</main>
+        <ToastBanner />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -158,8 +176,10 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppRouter />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppRouter />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

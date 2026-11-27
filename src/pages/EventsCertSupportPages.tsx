@@ -21,7 +21,7 @@ import {
   Ticket,
   Upload,
 } from 'lucide-react';
-import { EVENTS, SUPPORT_FAQS } from '../data/mockData';
+import { SUPPORT_FAQS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { SupportTicket } from '../types/app';
@@ -30,11 +30,11 @@ import { SupportTicket } from '../types/app';
    SCREEN 17: EVENTS & WORKSHOPS PAGE
 ============================================================ */
 export const EventsPage: React.FC = () => {
-  const { navigate, registeredEvents } = useApp();
+  const { events, navigate, registeredEvents } = useApp();
   const [tab, setTab] = useState<'upcoming' | 'registered' | 'past'>('upcoming');
 
   const registeredIds = registeredEvents.map((r) => r.eventId);
-  const filtered = EVENTS.filter((ev) => {
+  const filtered = events.filter((ev) => {
     if (tab === 'registered') return registeredIds.includes(ev.id);
     if (tab === 'past') return ev.status === 'past';
     return ev.status === 'upcoming';
@@ -142,8 +142,18 @@ export const EventsPage: React.FC = () => {
    SCREEN 18: EVENT DETAILS PAGE
 ============================================================ */
 export const EventDetailsPage: React.FC = () => {
-  const { route, navigate, registeredEvents, showToast } = useApp();
-  const event = EVENTS.find((e) => e.id === route.params?.eventId) || EVENTS[0];
+  const { route, events, navigate, registeredEvents, showToast } = useApp();
+  const event = events.find((e) => e.id === route.params?.eventId) || events[0];
+
+  if (!event) {
+    return (
+      <div className="min-h-full bg-[#FAF7F9]">
+        <SubPageHeader title="Event Details" />
+        <div className="p-8 text-center text-sm text-[#666]">No event details found.</div>
+      </div>
+    );
+  }
+
   const reg = registeredEvents.find((r) => r.eventId === event.id);
 
   return (
@@ -271,20 +281,35 @@ export const EventDetailsPage: React.FC = () => {
    SCREEN 19: EVENT REGISTRATION PAGE
 ============================================================ */
 export const EventRegistrationPage: React.FC = () => {
-  const { route, profile, registerForEvent, navigate, showToast } = useApp();
-  const event = EVENTS.find((e) => e.id === route.params?.eventId) || EVENTS[0];
+  const { route, events, profile, registerForEvent, navigate, showToast } = useApp();
+  const event = events.find((e) => e.id === route.params?.eventId) || events[0];
 
   const [participantName, setParticipantName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
   const [category, setCategory] = useState('Couture Runway Designer');
   const [passId, setPassId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  if (!event) {
+    return (
+      <div className="min-h-full bg-[#FAF7F9]">
+        <SubPageHeader title="Event Registration" />
+        <div className="p-8 text-center text-sm text-[#666]">Event not found.</div>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!participantName.trim() || !phone.trim()) return;
-    const rec = registerForEvent(event.id, participantName, category);
-    setPassId(rec.passId);
-    showToast('Registration Successful! Digital pass generated.');
+    setSubmitting(true);
+    try {
+      const rec = await registerForEvent(event.id, participantName, category, phone);
+      setPassId(rec.passId);
+      showToast('Registration Successful! Digital pass generated.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (passId) {
@@ -400,9 +425,10 @@ export const EventRegistrationPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md"
+            disabled={submitting}
+            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md disabled:opacity-60"
           >
-            Confirm Registration
+            {submitting ? 'Confirming...' : 'Confirm Registration'}
           </button>
         </form>
       </div>
@@ -496,6 +522,17 @@ export const CertificatePreviewPage: React.FC = () => {
   const { route, certificates, showToast } = useApp();
   const cert =
     certificates.find((c) => c.id === route.params?.certificateId) || certificates[0];
+
+  if (!cert) {
+    return (
+      <div className="min-h-full bg-[#EFEAED]">
+        <SubPageHeader title="Certificate Preview" />
+        <div className="p-8 text-center text-sm text-[#666]">
+          No certificates have been issued to this account yet.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-full bg-[#EFEAED] pb-10">
@@ -750,14 +787,26 @@ export const SupportTicketPage: React.FC = () => {
   const [attachmentName, setAttachmentName] = useState('');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !description.trim()) {
       setError('Please enter both a subject and issue description.');
       return;
     }
-    createTicket({ subject, category, description, attachmentName: attachmentName || undefined });
-    navigate('support');
+    setSubmitting(true);
+    try {
+      await createTicket({
+        subject,
+        category,
+        description,
+        attachmentName: attachmentName || undefined,
+      });
+      navigate('support');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -832,9 +881,10 @@ export const SupportTicketPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md"
+            disabled={submitting}
+            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md disabled:opacity-60"
           >
-            Submit Ticket
+            {submitting ? 'Submitting Ticket...' : 'Submit Ticket'}
           </button>
         </form>
       </div>

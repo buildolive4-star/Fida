@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -14,10 +14,12 @@ import {
   Headphones,
   Home,
   Image as ImageIcon,
+  LogIn,
   LogOut,
   Menu,
   PlayCircle,
   Settings,
+  ShieldCheck,
   Signal,
   Smartphone,
   Sparkles,
@@ -126,12 +128,30 @@ export const AndroidStatusBar: React.FC = () => {
 };
 
 export const MainHeader: React.FC = () => {
-  const { setDrawerOpen, unreadCount, navigate, profile, settings, updateSettings } = useApp();
+  const { setDrawerOpen, unreadCount, navigate, profile, settings, updateSettings, adminRole } =
+    useApp();
+  const tapTimesRef = useRef<number[]>([]);
+
+  const handleBrandTap = () => {
+    const now = Date.now();
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    tapTimesRef.current = recent;
+
+    if (recent.length >= 5) {
+      tapTimesRef.current = [];
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+      return;
+    }
+
+    if (recent.length === 1) {
+      navigate('home');
+    }
+  };
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-black/[0.06] shadow-[0_2px_10px_rgba(165,0,80,0.04)] no-print">
       <div className="px-3 sm:px-5 h-[68px] sm:h-[76px] flex items-center justify-between gap-2">
-        {/* Left: Hamburger + Brand */}
+        {/* Left: Hamburger + Brand (5-tap IFDA opens Admin Panel) */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
             type="button"
@@ -144,8 +164,8 @@ export const MainHeader: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => navigate('home')}
-            className="text-left focus:outline-none min-w-0"
+            onClick={handleBrandTap}
+            className="text-left focus:outline-none min-w-0 select-none"
           >
             <IfdaLogoMark />
             <p className="xs:hidden text-[8.5px] font-medium text-[#666666] mt-0.5 truncate">
@@ -301,7 +321,17 @@ export const BottomNavBar: React.FC = () => {
 };
 
 export const NavigationDrawer: React.FC = () => {
-  const { drawerOpen, setDrawerOpen, route, navigate, profile, logoutDemo } = useApp();
+  const {
+    drawerOpen,
+    setDrawerOpen,
+    route,
+    navigate,
+    profile,
+    logoutDemo,
+    firebaseUser,
+    signInWithGoogle,
+    adminRole,
+  } = useApp();
 
   const items: { label: string; screen: ScreenId; icon: React.ReactNode }[] = [
     { label: 'Home', screen: 'home', icon: <Home className="w-[18px] h-[18px]" /> },
@@ -395,8 +425,31 @@ export const NavigationDrawer: React.FC = () => {
               })}
             </div>
 
-            {/* Logout Footer */}
+            {/* Footer Actions */}
             <div className="p-3 border-t border-black/[0.06] space-y-1.5">
+              {adminRole !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => navigate('admin-dashboard')}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#181818] hover:bg-black transition"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#D4A017]" />
+                  Open Admin Panel
+                </button>
+              )}
+              {!firebaseUser && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signInWithGoogle();
+                    setDrawerOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#A50050] hover:bg-[#840040] transition"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Sign in with Google
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => navigate('splash')}
