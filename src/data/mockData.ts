@@ -16,19 +16,21 @@ import {
   SupportTicket,
 } from '../types/app';
 
+const asset = (relPath: string) => `${import.meta.env.BASE_URL}${relPath}`;
+
 export const ASSETS = {
-  HERO_1: '/src/assets/images/hero_admission_studio_1795767213982.jpg',
-  HERO_2: '/src/assets/images/hero_atelier_design_1795767215085.jpg',
-  HERO_3: '/src/assets/images/hero_couture_showcase_1795767215249.jpg',
-  COURSE_CFD: '/src/assets/images/course_cfd_fashion_1795767216931.jpg',
-  COURSE_ACFD: '/src/assets/images/course_acfd_couture_1795767216865.jpg',
-  COURSE_CBM: '/src/assets/images/course_cbm_boutique_1795767218256.jpg',
-  COURSE_ACDM: '/src/assets/images/course_acdm_dressmaking_1795767219483.jpg',
-  COURSE_BSC: '/src/assets/images/course_bsc_fashion_1795767221420.jpg',
-  COURSE_MSC: '/src/assets/images/course_msc_fashion_1795767220657.jpg',
-  EVENT_RUNWAY: '/src/assets/images/event_delhi_runway_1795767221451.jpg',
-  STUDENT_AVATAR: '/src/assets/images/student_avatar_ananya_1795767223041.jpg',
-  FACULTY_PRIYA: '/src/assets/images/faculty_priya_sharma_1795767222968.jpg',
+  HERO_1: asset('src/assets/images/hero_admission_studio_1795767213982.jpg'),
+  HERO_2: asset('src/assets/images/hero_atelier_design_1795767215085.jpg'),
+  HERO_3: asset('src/assets/images/hero_couture_showcase_1795767215249.jpg'),
+  COURSE_CFD: asset('src/assets/images/course_cfd_fashion_1795767216931.jpg'),
+  COURSE_ACFD: asset('src/assets/images/course_acfd_couture_1795767216865.jpg'),
+  COURSE_CBM: asset('src/assets/images/course_cbm_boutique_1795767218256.jpg'),
+  COURSE_ACDM: asset('src/assets/images/course_acdm_dressmaking_1795767219483.jpg'),
+  COURSE_BSC: asset('src/assets/images/course_bsc_fashion_1795767221420.jpg'),
+  COURSE_MSC: asset('src/assets/images/course_msc_fashion_1795767220657.jpg'),
+  EVENT_RUNWAY: asset('src/assets/images/event_delhi_runway_1795767221451.jpg'),
+  STUDENT_AVATAR: asset('src/assets/images/student_avatar_ananya_1795767223041.jpg'),
+  FACULTY_PRIYA: asset('src/assets/images/faculty_priya_sharma_1795767222968.jpg'),
 } as const;
 
 export const HERO_SLIDES: HeroSlide[] = [
