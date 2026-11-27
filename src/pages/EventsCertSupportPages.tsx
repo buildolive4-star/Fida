@@ -281,11 +281,11 @@ export const EventDetailsPage: React.FC = () => {
    SCREEN 19: EVENT REGISTRATION PAGE
 ============================================================ */
 export const EventRegistrationPage: React.FC = () => {
-  const { route, events, profile, registerForEvent, navigate, showToast } = useApp();
+  const { route, events, profile, firebaseUser, registerForEvent, navigate, showToast } = useApp();
   const event = events.find((e) => e.id === route.params?.eventId) || events[0];
 
-  const [participantName, setParticipantName] = useState(profile.name);
-  const [phone, setPhone] = useState(profile.phone);
+  const [participantName, setParticipantName] = useState(firebaseUser ? profile.name : '');
+  const [phone, setPhone] = useState(firebaseUser ? profile.phone : '');
   const [category, setCategory] = useState('Couture Runway Designer');
   const [passId, setPassId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -305,8 +305,10 @@ export const EventRegistrationPage: React.FC = () => {
     setSubmitting(true);
     try {
       const rec = await registerForEvent(event.id, participantName, category, phone);
-      setPassId(rec.passId);
-      showToast('Registration Successful! Digital pass generated.');
+      if (rec) {
+        setPassId(rec.passId);
+        showToast('Registration Successful! Digital pass generated.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -452,7 +454,16 @@ export const CertificatesPage: React.FC = () => {
       </div>
 
       <div className="px-4 py-4 space-y-4">
-        {certificates.map((cert) => (
+        {certificates.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center border border-black/5">
+            <Award className="w-10 h-10 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No certificates issued yet</p>
+            <p className="text-xs text-[#666] mt-1">
+              Verified digital certificates issued by IFDA Admin will appear here automatically.
+            </p>
+          </div>
+        ) : (
+          certificates.map((cert) => (
           <article
             key={cert.id}
             className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D4A017]/35 shadow-xs space-y-3"
@@ -509,7 +520,8 @@ export const CertificatesPage: React.FC = () => {
               </button>
             </div>
           </article>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );
@@ -708,38 +720,47 @@ export const SupportPage: React.FC = () => {
             </button>
           </div>
 
-          {tickets.map((tkt) => (
-            <div
-              key={tkt.id}
-              className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-mono font-bold text-[#A50050]">{tkt.id}</span>
-                <span
-                  className={`font-bold ${
-                    tkt.status === 'Resolved'
-                      ? 'text-emerald-700'
-                      : tkt.status === 'In Progress'
-                      ? 'text-amber-700'
-                      : 'text-[#A50050]'
-                  }`}
-                >
-                  {tkt.status}
-                </span>
-              </div>
-              <h3 className="text-sm font-bold text-[#181818]">{tkt.subject}</h3>
-              <p className="text-xs text-[#555]">{tkt.description}</p>
-              {tkt.reply && (
-                <div className="p-3 rounded-xl bg-[#F9E4EF]/65 text-xs text-[#181818]">
-                  <span className="font-semibold text-[#A50050]">Reply: </span>
-                  {tkt.reply}
-                </div>
-              )}
-              <p className="text-[11px] text-[#777] flex items-center gap-1.5">
-                <Clock className="w-3 h-3" /> {tkt.createdAt} · {tkt.category}
+          {tickets.length === 0 ? (
+            <div className="bg-white rounded-2xl p-6 text-center border border-black/[0.06]">
+              <p className="text-sm font-semibold text-[#181818]">No support tickets yet</p>
+              <p className="text-xs text-[#666] mt-1">
+                Tap New Ticket above whenever you need help from IFDA faculty or student care.
               </p>
             </div>
-          ))}
+          ) : (
+            tickets.map((tkt) => (
+              <div
+                key={tkt.id}
+                className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-bold text-[#A50050]">{tkt.id}</span>
+                  <span
+                    className={`font-bold ${
+                      tkt.status === 'Resolved'
+                        ? 'text-emerald-700'
+                        : tkt.status === 'In Progress'
+                        ? 'text-amber-700'
+                        : 'text-[#A50050]'
+                    }`}
+                  >
+                    {tkt.status}
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold text-[#181818]">{tkt.subject}</h3>
+                <p className="text-xs text-[#555]">{tkt.description}</p>
+                {tkt.reply && (
+                  <div className="p-3 rounded-xl bg-[#F9E4EF]/65 text-xs text-[#181818]">
+                    <span className="font-semibold text-[#A50050]">Reply: </span>
+                    {tkt.reply}
+                  </div>
+                )}
+                <p className="text-[11px] text-[#777] flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" /> {tkt.createdAt} · {tkt.category}
+                </p>
+              </div>
+            ))
+          )}
         </section>
 
         {/* FAQs */}
@@ -797,13 +818,15 @@ export const SupportTicketPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await createTicket({
+      const created = await createTicket({
         subject,
         category,
         description,
         attachmentName: attachmentName || undefined,
       });
-      navigate('support');
+      if (created) {
+        navigate('support');
+      }
     } finally {
       setSubmitting(false);
     }

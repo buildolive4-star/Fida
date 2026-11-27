@@ -372,37 +372,37 @@ export const AdmissionFormPage: React.FC = () => {
     profile,
     instituteConfig,
     firebaseUser,
-    signInWithGoogle,
     enrollInCourse,
     navigate,
     showToast,
   } = useApp();
-  const initialCourseId = route.params?.courseId || courses[0]?.id || 'cfd';
+  const initialCourseId = route.params?.courseId || courses[0]?.id || '';
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [applicationRef, setApplicationRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({
-    fullName: profile.name,
-    fatherName: profile.fatherName,
-    motherName: profile.motherName,
-    dob: '2004-05-14',
-    gender: profile.gender,
-    mobile: profile.phone,
-    email: profile.email,
-    address: profile.address,
-    city: profile.city,
-    state: profile.state,
-    pincode: profile.pincode,
-    qualification: profile.qualification,
-    schoolCollege: 'Delhi Public Senior Secondary School',
-    passingYear: '2024',
-    percentage: '88%',
-    photoFile: 'ananya_passport_photo.jpg',
-    idProofFile: 'aadhaar_verified.pdf',
-    eduCertFile: 'marksheet_12th.pdf',
+    fullName: firebaseUser ? profile.name : '',
+    fatherName: profile.fatherName || '',
+    motherName: profile.motherName || '',
+    dob: profile.dob || '',
+    gender: profile.gender || 'Female',
+    mobile: profile.phone || '',
+    email: profile.email || '',
+    address: profile.address || '',
+    city: profile.city || '',
+    state: profile.state || '',
+    pincode: profile.pincode || '',
+    qualification: profile.qualification || '',
+    schoolCollege: '',
+    passingYear: '',
+    percentage: '',
+    photoFile: '',
+    idProofFile: '',
+    eduCertFile: '',
     selectedCourseId: initialCourseId,
   });
 
@@ -462,7 +462,7 @@ export const AdmissionFormPage: React.FC = () => {
     if (!validateCurrentStep() || !selectedCourse) return;
     setSubmitting(true);
     try {
-      await enrollInCourse(selectedCourse.id, form.fullName, {
+      const ok = await enrollInCourse(selectedCourse.id, form.fullName, {
         fullName: form.fullName,
         fatherName: form.fatherName,
         motherName: form.motherName,
@@ -482,8 +482,13 @@ export const AdmissionFormPage: React.FC = () => {
         idProofFile: form.idProofFile,
         eduCertFile: form.eduCertFile,
       });
-      setSubmitted(true);
-      showToast('Admission Form submitted successfully!');
+      if (ok) {
+        setApplicationRef(
+          `IFDA-ADM-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 899)}`
+        );
+        setSubmitted(true);
+        showToast('Admission Form submitted successfully!');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -517,7 +522,7 @@ export const AdmissionFormPage: React.FC = () => {
           <div className="mt-6 bg-[#FAF7F9] rounded-2xl p-4 text-left border border-black/[0.06] space-y-2 text-xs">
             <div className="flex justify-between">
               <span className="text-[#666]">Application Reference</span>
-              <span className="font-mono font-semibold text-[#181818]">IFDA-ADM-2026-491</span>
+              <span className="font-mono font-semibold text-[#181818]">{applicationRef}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#666]">Selected Course</span>
@@ -776,11 +781,13 @@ export const AdmissionFormPage: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#181818]">{doc.label}</p>
-                      <p className="text-[11px] text-[#A50050] truncate">{form[doc.key]}</p>
+                      <p className="text-[11px] text-[#A50050] truncate">
+                        {form[doc.key] || 'No file selected yet'}
+                      </p>
                     </div>
                   </div>
                   <span className="text-xs font-semibold text-[#A50050] shrink-0">
-                    {uploadingKey === doc.key ? 'Uploading...' : 'Change'}
+                    {uploadingKey === doc.key ? 'Uploading...' : form[doc.key] ? 'Change' : 'Upload'}
                   </span>
                   <input
                     type="file"
@@ -837,14 +844,14 @@ export const AdmissionFormPage: React.FC = () => {
                   <Users className="w-4 h-4 text-[#A50050] shrink-0" />
                   <span>
                     {firebaseUser
-                      ? 'Signed in with Google: Your admission will sync directly with IFDA Admin.'
-                      : 'Sign in with Google to save your admission directly to IFDA Firebase cloud.'}
+                      ? 'Signed in: Your admission will sync directly with IFDA Admin.'
+                      : 'Sign in inside the app to submit your admission directly to IFDA Admin.'}
                   </span>
                 </div>
                 {!firebaseUser && (
                   <button
                     type="button"
-                    onClick={() => void signInWithGoogle()}
+                    onClick={() => navigate('login')}
                     className="px-3 py-1.5 rounded-lg bg-[#181818] text-white font-semibold whitespace-nowrap shrink-0"
                   >
                     Sign In

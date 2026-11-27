@@ -327,9 +327,8 @@ export const NavigationDrawer: React.FC = () => {
     route,
     navigate,
     profile,
-    logoutDemo,
+    logout,
     firebaseUser,
-    signInWithGoogle,
     adminRole,
   } = useApp();
 
@@ -437,35 +436,25 @@ export const NavigationDrawer: React.FC = () => {
                   Open Admin Panel
                 </button>
               )}
-              {!firebaseUser && (
+              {!firebaseUser ? (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await signInWithGoogle();
-                    setDrawerOpen(false);
-                  }}
+                  onClick={() => navigate('login')}
                   className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#A50050] hover:bg-[#840040] transition"
                 >
                   <LogIn className="w-4 h-4" />
-                  Sign in with Google
+                  Sign In / Create Account
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#A50050] bg-[#F9E4EF] hover:bg-[#F8DDEB] transition"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Logout
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => navigate('splash')}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#555] hover:bg-[#F9E4EF]/60 transition"
-              >
-                <Sparkles className="w-4 h-4 text-[#A50050]" />
-                Preview Splash Screen
-              </button>
-              <button
-                type="button"
-                onClick={logoutDemo}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#A50050] bg-[#F9E4EF] hover:bg-[#F8DDEB] transition"
-              >
-                <LogOut className="w-4 h-4" />
-                Logout
-              </button>
             </div>
           </motion.aside>
         </div>

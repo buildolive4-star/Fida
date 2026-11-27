@@ -1,8 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, Sparkles, User } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Phone,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/mockData';
+import { FIREBASE_AUTH_PROVIDERS_URL } from '../firebase';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 
 /* ============================================================
@@ -14,7 +26,7 @@ export const SplashScreen: React.FC = () => {
   useEffect(() => {
     const t = window.setTimeout(() => {
       navigate('home');
-    }, 2600);
+    }, 2200);
     return () => window.clearTimeout(t);
   }, [navigate]);
 
@@ -71,13 +83,13 @@ export const SplashScreen: React.FC = () => {
           <motion.div
             initial={{ x: '-100%' }}
             animate={{ x: '0%' }}
-            transition={{ duration: 2.4, ease: 'easeInOut' }}
+            transition={{ duration: 2.0, ease: 'easeInOut' }}
             className="h-full w-full bg-gradient-to-r from-[#D4A017] via-[#F8DDEB] to-white rounded-full"
           />
         </div>
         <p className="text-[11px] text-white/75 flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-[#D4A017]" />
-          Preparing your Student Atelier...
+          Loading IFDA Student Portal...
         </p>
       </div>
     </div>
@@ -85,16 +97,17 @@ export const SplashScreen: React.FC = () => {
 };
 
 /* ============================================================
-   SCREEN 2: LOGIN SCREEN
+   SCREEN 2: IN-APP STUDENT LOGIN SCREEN (ZERO CHROME REDIRECT)
 ============================================================ */
 export const LoginPage: React.FC = () => {
-  const { loginDemo, signInWithGoogle, adminRole, navigate, showToast } = useApp();
-  const [mobile, setMobile] = useState('9811452790');
-  const [password, setPassword] = useState('ifda@2026');
+  const { loginWithEmail, resetPasswordByEmail, adminRole, navigate } = useApp();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
+  const [needsEnable, setNeedsEnable] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const tapTimesRef = useRef<number[]>([]);
 
   const handleBrandTap = () => {
@@ -107,23 +120,36 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setGoogleBusy(true);
-    const user = await signInWithGoogle();
-    setGoogleBusy(false);
-    if (user) {
-      navigate('home');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNeedsEnable(false);
+    setResetSent(false);
+    setBusy(true);
+    const res = await loginWithEmail(email, password);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || 'Invalid email or password.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mobile.trim().length < 6 || password.trim().length < 4) {
-      setError('Please enter a valid mobile number and password (min 4 characters).');
+  const handleForgotPassword = async () => {
+    setError('');
+    setResetSent(false);
+    if (!email.trim() || !email.includes('@')) {
+      setError('Enter your registered email address above, then tap Forgot Password.');
       return;
     }
-    setError('');
-    loginDemo(mobile);
+    setBusy(true);
+    const res = await resetPasswordByEmail(email);
+    setBusy(false);
+    if (res.ok) {
+      setResetSent(true);
+    } else {
+      setError(res.error || 'Could not send reset link.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
+    }
   };
 
   return (
@@ -147,47 +173,58 @@ export const LoginPage: React.FC = () => {
       </div>
 
       <div className="flex-1 px-5 py-6 max-w-md mx-auto w-full">
-        <h1 className="text-2xl font-bold text-[#181818]">Welcome Back</h1>
+        <h1 className="text-2xl font-bold text-[#181818]">Student Sign In</h1>
         <p className="text-sm text-[#666] mt-1">
-          Sign in with Google to sync your courses, WebRTC live classes, and certificates in real time.
+          Sign in directly inside the app with your email &amp; password — no external browser
+          required.
         </p>
 
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={googleBusy}
-          className="mt-5 w-full py-3.5 px-4 rounded-xl bg-[#181818] hover:bg-black text-white text-sm font-semibold shadow-md flex items-center justify-center gap-2.5 active:scale-[0.98] transition disabled:opacity-60"
-        >
-          <span className="w-5 h-5 rounded-full bg-white text-[#181818] font-extrabold text-xs flex items-center justify-center">
-            G
-          </span>
-          <span>{googleBusy ? 'Connecting Google Account...' : 'Continue with Google (Firebase)'}</span>
-        </button>
-
-        <div className="my-5 flex items-center gap-3 text-[11px] font-medium text-[#888]">
-          <div className="flex-1 h-[1px] bg-black/10" />
-          <span>OR CONTINUE WITH STUDENT ID</span>
-          <div className="flex-1 h-[1px] bg-black/10" />
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-              {error}
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {needsEnable && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+              <p className="font-bold">One-Time Firebase Admin Setup Needed</p>
+              <p>
+                Open Firebase Console → Authentication → Sign-in method → enable{' '}
+                <span className="font-semibold">Email/Password</span> → Save.
+              </p>
+              <a
+                href={FIREBASE_AUTH_PROVIDERS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[#A50050] font-semibold underline"
+              >
+                Open Firebase Sign-in Providers
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+
+          {resetSent && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+              Password reset link sent to {email}. Check your inbox.
             </div>
           )}
 
           <div>
             <label className="block text-xs font-semibold text-[#181818] mb-1.5">
-              Mobile Number
+              Email Address
             </label>
             <div className="relative">
-              <Phone className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="tel"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                placeholder="Enter registered mobile number"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email address"
+                required
+                autoComplete="email"
                 className="w-full pl-10 pr-4 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
               />
             </div>
@@ -202,6 +239,9 @@ export const LoginPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
+                required
+                minLength={6}
+                autoComplete="current-password"
                 className="w-full pl-10 pr-11 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
               />
               <button
@@ -218,7 +258,8 @@ export const LoginPage: React.FC = () => {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setForgotOpen(true)}
+              disabled={busy}
+              onClick={() => void handleForgotPassword()}
               className="text-xs font-semibold text-[#A50050] hover:underline"
             >
               Forgot Password?
@@ -227,9 +268,10 @@ export const LoginPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+            disabled={busy}
+            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
           >
-            <span>Login to Student App</span>
+            <span>{busy ? 'Signing in...' : 'Sign In to Student App'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
@@ -241,74 +283,61 @@ export const LoginPage: React.FC = () => {
             onClick={() => navigate('register')}
             className="font-semibold text-[#A50050] hover:underline"
           >
-            Create Account
+            Create Student Account
           </button>
         </div>
 
-        {forgotOpen && (
-          <div className="mt-5 p-4 rounded-2xl bg-[#F9E4EF] border border-[#A50050]/20">
-            <p className="text-xs font-semibold text-[#181818]">Reset Password via OTP</p>
-            <p className="text-xs text-[#555] mt-1">
-              A 6-digit verification code can be sent to your registered IFDA mobile number.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotOpen(false);
-                  showToast('Demo OTP sent to your registered mobile number.');
-                }}
-                className="px-3 py-1.5 rounded-lg bg-[#A50050] text-white text-xs font-semibold"
-              >
-                Send OTP
-              </button>
-              <button
-                type="button"
-                onClick={() => setForgotOpen(false)}
-                className="px-3 py-1.5 rounded-lg bg-white text-[#444] text-xs font-semibold"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            onClick={() => navigate('home')}
+            className="text-xs font-medium text-[#666] hover:text-[#181818]"
+          >
+            Browse Courses without Signing In →
+          </button>
+        </div>
       </div>
     </div>
   );
 };
 
 /* ============================================================
-   SCREEN 3: REGISTER SCREEN
+   SCREEN 3: IN-APP STUDENT REGISTER SCREEN
 ============================================================ */
 export const RegisterPage: React.FC = () => {
-  const { registerDemo, signInWithGoogle, navigate } = useApp();
+  const { registerWithEmail, navigate } = useApp();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [googleBusy, setGoogleBusy] = useState(false);
+  const [needsEnable, setNeedsEnable] = useState(false);
 
-  const handleGoogleSignup = async () => {
-    setGoogleBusy(true);
-    const user = await signInWithGoogle();
-    setGoogleBusy(false);
-    if (user) navigate('home');
-  };
-
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !phone.trim() || !email.trim()) {
-      setError('Please fill in your full name, mobile number, and email.');
-      return;
-    }
-    if (password.length < 4 || password !== confirmPassword) {
-      setError('Passwords must match and be at least 4 characters long.');
-      return;
-    }
     setError('');
-    registerDemo(fullName, phone, email);
+    setNeedsEnable(false);
+    if (!fullName.trim() || !phone.trim() || !email.trim()) {
+      setError('Please fill in your full name, mobile number, and email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    const res = await registerWithEmail(fullName, phone, email, password);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || 'Registration failed.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
+    }
   };
 
   return (
@@ -319,44 +348,52 @@ export const RegisterPage: React.FC = () => {
 
       <h1 className="text-2xl font-bold text-[#181818]">Create Student Account</h1>
       <p className="text-sm text-[#666] mt-1">
-        Join IFDA to explore courses, apply online, and attend live design sessions.
+        Register inside the app to enroll in courses, attend live classes, and receive certificates.
       </p>
 
-      <button
-        type="button"
-        onClick={handleGoogleSignup}
-        disabled={googleBusy}
-        className="mt-4 w-full py-3 px-4 rounded-xl bg-[#181818] hover:bg-black text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2.5 disabled:opacity-60"
-      >
-        <span className="w-5 h-5 rounded-full bg-white text-[#181818] font-extrabold text-xs flex items-center justify-center">
-          G
-        </span>
-        <span>{googleBusy ? 'Connecting...' : 'Sign up instantly with Google'}</span>
-      </button>
-
-      <form onSubmit={handleRegister} className="mt-4 space-y-3.5">
+      <form onSubmit={handleRegister} className="mt-5 space-y-3.5">
         {error && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-            {error}
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {needsEnable && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+            <p className="font-bold">Enable Email/Password in Firebase Console</p>
+            <p>
+              Go to Authentication → Sign-in method → Email/Password → Enable → Save.
+            </p>
+            <a
+              href={FIREBASE_AUTH_PROVIDERS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[#A50050] font-semibold underline"
+            >
+              Open Firebase Sign-in Providers
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-[#181818] mb-1">Full Name</label>
+          <label className="block text-xs font-semibold text-[#181818] mb-1">Full Name *</label>
           <div className="relative">
             <User className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Riya Malhotra"
+              placeholder="Enter your full name"
+              required
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#181818] mb-1">Mobile Number</label>
+          <label className="block text-xs font-semibold text-[#181818] mb-1">Mobile Number *</label>
           <div className="relative">
             <Phone className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -364,20 +401,23 @@ export const RegisterPage: React.FC = () => {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98XXX XXXXX"
+              required
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#181818] mb-1">Email Address</label>
+          <label className="block text-xs font-semibold text-[#181818] mb-1">Email Address *</label>
           <div className="relative">
             <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="student@email.com"
+              placeholder="yourname@email.com"
+              required
+              autoComplete="email"
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
           </div>
@@ -385,24 +425,30 @@ export const RegisterPage: React.FC = () => {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1">Password</label>
+            <label className="block text-xs font-semibold text-[#181818] mb-1">Password *</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Min 6 chars"
+              required
+              minLength={6}
+              autoComplete="new-password"
               className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#181818] mb-1">
-              Confirm Password
+              Confirm Password *
             </label>
             <input
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Re-enter"
+              required
+              minLength={6}
+              autoComplete="new-password"
               className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
             />
           </div>
@@ -410,14 +456,15 @@ export const RegisterPage: React.FC = () => {
 
         <button
           type="submit"
-          className="w-full mt-2 py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 active:scale-[0.98] transition"
+          disabled={busy}
+          className="w-full mt-2 py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 active:scale-[0.98] transition"
         >
-          Register &amp; Enter Student App
+          {busy ? 'Creating Account...' : 'Create Account & Enter App'}
         </button>
       </form>
 
       <div className="mt-5 text-center text-sm text-[#555]">
-        Already enrolled?{' '}
+        Already have an account?{' '}
         <button
           type="button"
           onClick={() => navigate('login')}

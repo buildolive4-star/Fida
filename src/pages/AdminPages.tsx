@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   CloudUpload,
-  Database,
   ExternalLink,
   FileText,
   GraduationCap,
@@ -32,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/mockData';
-import { MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
+import { FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
 import {
   CoAdminPermission,
   CourseItem,
@@ -50,23 +49,28 @@ import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
 
 /* ============================================================
-   ADMIN GATE PAGE (MAIN ADMIN GOOGLE + CO-ADMIN NAME & PASSWORD)
+   ADMIN GATE PAGE (100% IN-APP MAIN ADMIN & CO-ADMIN LOGIN)
 ============================================================ */
 export const AdminGatePage: React.FC = () => {
   const {
     adminRole,
-    firebaseUser,
-    loginAsMainAdmin,
+    loginMainAdminWithPassword,
+    loginAsMainAdminWithGoogle,
+    resetPasswordByEmail,
     loginAsCoAdmin,
     navigate,
     exitAdminPanel,
   } = useApp();
 
   const [mode, setMode] = useState<'main' | 'co'>('main');
+  const [mainPass, setMainPass] = useState('');
+  const [mainFirstTime, setMainFirstTime] = useState(false);
   const [coName, setCoName] = useState('');
   const [coPass, setCoPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+  const [needsEnable, setNeedsEnable] = useState(false);
 
   if (adminRole !== 'none') {
     return (
@@ -103,24 +107,56 @@ export const AdminGatePage: React.FC = () => {
     );
   }
 
-  const handleMainLogin = async () => {
+  const handleMainPasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError('');
+    setInfoMsg('');
+    setNeedsEnable(false);
     setBusy(true);
-    const ok = await loginAsMainAdmin();
+    const res = await loginMainAdminWithPassword(mainPass, mainFirstTime);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || 'Main Admin sign-in failed.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
+    }
+  };
+
+  const handleMainGoogleFallback = async () => {
+    setError('');
+    setInfoMsg('');
+    setBusy(true);
+    const ok = await loginAsMainAdminWithGoogle();
     setBusy(false);
     if (!ok) {
-      setError(`Only ${MAIN_ADMIN_EMAIL} is authorized as Main Admin.`);
+      setError('Google popup did not complete. Please use Main Admin Password login inside the app.');
+    }
+  };
+
+  const handleMainReset = async () => {
+    setError('');
+    setInfoMsg('');
+    setBusy(true);
+    const res = await resetPasswordByEmail(MAIN_ADMIN_EMAIL);
+    setBusy(false);
+    if (res.ok) {
+      setInfoMsg(`Password reset link sent to ${MAIN_ADMIN_EMAIL}.`);
+    } else {
+      setError(res.error || 'Could not send reset email.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
     }
   };
 
   const handleCoLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
+    setNeedsEnable(false);
     setBusy(true);
     const res = await loginAsCoAdmin(coName, coPass);
     setBusy(false);
     if (!res.ok) {
       setError(res.error || 'Invalid Co-Admin credentials.');
+      if (res.needsProviderEnable) setNeedsEnable(true);
     }
   };
 
@@ -154,6 +190,7 @@ export const AdminGatePage: React.FC = () => {
             onClick={() => {
               setMode('main');
               setError('');
+              setInfoMsg('');
             }}
             className={`py-2 rounded-lg text-xs font-semibold transition ${
               mode === 'main' ? 'bg-[#A50050] text-white shadow-xs' : 'text-[#555]'
@@ -166,6 +203,7 @@ export const AdminGatePage: React.FC = () => {
             onClick={() => {
               setMode('co');
               setError('');
+              setInfoMsg('');
             }}
             className={`py-2 rounded-lg text-xs font-semibold transition ${
               mode === 'co' ? 'bg-[#A50050] text-white shadow-xs' : 'text-[#555]'
@@ -181,33 +219,107 @@ export const AdminGatePage: React.FC = () => {
           </div>
         )}
 
+        {infoMsg && (
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+            {infoMsg}
+          </div>
+        )}
+
+        {needsEnable && (
+          <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+            <p className="font-bold">Enable Email/Password Sign-In (One Time)</p>
+            <p>
+              In Firebase Console → Authentication → Sign-in method → enable{' '}
+              <span className="font-semibold">Email/Password</span> → Save.
+            </p>
+            <a
+              href={FIREBASE_AUTH_PROVIDERS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[#A50050] font-semibold underline"
+            >
+              Open Firebase Auth Providers
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
+
         {mode === 'main' ? (
-          <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-1.5">
-              <p className="text-xs font-bold text-[#181818]">Main Administrator Account</p>
-              <p className="text-xs font-mono text-[#A50050]">{MAIN_ADMIN_EMAIL}</p>
-              <p className="text-[11px] text-[#666] leading-relaxed">
-                Full control over IFDA courses, WebRTC live classes, Cloudinary/Zoom links,
-                admissions, certificates, and creating Co-Admins.
-              </p>
+          <form onSubmit={handleMainPasswordLogin} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-1">
+              <p className="text-[11px] font-semibold text-[#666]">Authorized Main Admin Email</p>
+              <p className="text-xs font-mono font-bold text-[#A50050]">{MAIN_ADMIN_EMAIL}</p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#181818] mb-1">
+                {mainFirstTime ? 'Create Main Admin Password *' : 'Main Admin Password *'}
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={mainPass}
+                  onChange={(e) => setMainPass(e.target.value)}
+                  placeholder="Min 6 characters"
+                  required
+                  minLength={6}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
             </div>
 
             <button
-              type="button"
+              type="submit"
               disabled={busy}
-              onClick={handleMainLogin}
               className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition"
             >
               <ShieldCheck className="w-4 h-4" />
-              {busy ? 'Verifying with Firebase...' : 'Continue with Google (Main Admin)'}
+              {busy
+                ? 'Verifying...'
+                : mainFirstTime
+                ? 'Set Password & Open Admin Panel'
+                : 'Sign In as Main Admin'}
             </button>
-          </div>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMainFirstTime(!mainFirstTime);
+                  setError('');
+                }}
+                className="font-semibold text-[#A50050] hover:underline"
+              >
+                {mainFirstTime ? 'Already set password? Sign In' : 'First time? Set Password'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleMainReset()}
+                className="text-[#555] hover:text-[#181818] font-medium"
+              >
+                Forgot Password?
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-black/[0.06] text-center">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleMainGoogleFallback()}
+                className="text-[11px] font-medium text-[#666] hover:text-[#A50050] underline"
+              >
+                Desktop browser only: Sign in with Google
+              </button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={handleCoLogin} className="space-y-4">
             <p className="text-xs text-[#555] leading-relaxed">
-              Enter the Co-Admin <span className="font-semibold text-[#181818]">Name</span> and{' '}
+              Sign in directly inside the app with the Co-Admin{' '}
+              <span className="font-semibold text-[#181818]">Name</span> and{' '}
               <span className="font-semibold text-[#181818]">Password</span> created by Main Admin.
-              {!firebaseUser && ' You will also confirm your Google account once for secure Firebase access.'}
             </p>
 
             <div>
@@ -218,7 +330,7 @@ export const AdminGatePage: React.FC = () => {
                 type="text"
                 value={coName}
                 onChange={(e) => setCoName(e.target.value)}
-                placeholder="e.g. Priya Faculty"
+                placeholder="Enter your Co-Admin name"
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
               />
@@ -343,14 +455,12 @@ export const AdminDashboardPage: React.FC = () => {
     onlineTests,
     events,
     instituteConfig,
-    catalogFromFirestore,
     coAdmins,
     allAdmissions,
     allTickets,
     allStudents,
     allCertificates,
     allEventRegistrations,
-    seedStarterCatalogToFirestore,
     createCoAdmin,
     toggleCoAdminActive,
     resetCoAdminPassword,
@@ -375,7 +485,6 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [section, setSection] = useState<AdminSection>('overview');
   const [broadcastingClass, setBroadcastingClass] = useState<LiveClassItem | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
   // Co-Admin form state
   const [newCoName, setNewCoName] = useState('');
@@ -515,12 +624,6 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'settings', label: 'Cloudinary Setup', icon: <Settings className="w-4 h-4" /> },
   ];
   const navItems = allNavItems.filter((item) => !item.mainOnly || adminRole === 'main-admin');
-
-  const handleSeed = async () => {
-    setSeeding(true);
-    await seedStarterCatalogToFirestore();
-    setSeeding(false);
-  };
 
   const handleCreateCoAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -902,21 +1005,20 @@ export const AdminDashboardPage: React.FC = () => {
                 <div>
                   <h1 className="text-xl font-bold text-[#181818]">Institute Operations Overview</h1>
                   <p className="text-xs text-[#666] mt-0.5">
-                    Real-time Firebase Firestore · WebRTC Live Studio · Cloudinary &amp; Zoom Links
+                    Live Firebase Firestore · Every real course, class, PDF, test &amp; event you
+                    save here appears immediately in the Student User Panel.
                   </p>
                 </div>
                 <button
                   type="button"
-                  disabled={seeding}
-                  onClick={handleSeed}
-                  className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5"
+                  onClick={() => {
+                    setSection('courses');
+                    openCourseEditor();
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold flex items-center gap-1.5"
                 >
-                  <Database className="w-4 h-4" />
-                  {seeding
-                    ? 'Syncing to Firebase...'
-                    : catalogFromFirestore
-                    ? 'Re-Sync Starter IFDA Catalog'
-                    : 'Seed Starter IFDA Catalog to Firebase'}
+                  <Plus className="w-4 h-4" />
+                  Add New Course
                 </button>
               </div>
 

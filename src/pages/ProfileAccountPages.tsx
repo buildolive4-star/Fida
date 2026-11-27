@@ -17,8 +17,6 @@ import {
   Plus,
   Settings,
   ShieldCheck,
-  Smartphone,
-  Sparkles,
   Upload,
   User,
 } from 'lucide-react';
@@ -71,40 +69,50 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       <div className="px-4 py-4 space-y-2.5">
-        {filtered.map((n) => (
-          <button
-            key={n.id}
-            type="button"
-            onClick={() => {
-              markNotificationRead(n.id);
-              if (n.targetScreen) navigate(n.targetScreen);
-            }}
-            className={`w-full text-left p-4 rounded-2xl border transition flex items-start gap-3 ${
-              n.read
-                ? 'bg-white border-black/[0.06]'
-                : 'bg-[#FFF5FA] border-[#A50050]/25 shadow-xs'
-            }`}
-          >
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                n.read ? 'bg-[#F4EEF1] text-[#666]' : 'bg-[#A50050] text-white'
+        {filtered.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center border border-black/[0.06]">
+            <Bell className="w-9 h-9 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No notifications yet</p>
+            <p className="text-xs text-[#666] mt-1">
+              Announcements and updates from IFDA Admin will appear here.
+            </p>
+          </div>
+        ) : (
+          filtered.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => {
+                markNotificationRead(n.id);
+                if (n.targetScreen) navigate(n.targetScreen);
+              }}
+              className={`w-full text-left p-4 rounded-2xl border transition flex items-start gap-3 ${
+                n.read
+                  ? 'bg-white border-black/[0.06]'
+                  : 'bg-[#FFF5FA] border-[#A50050]/25 shadow-xs'
               }`}
             >
-              <Bell className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[#A50050]">{n.category}</span>
-                <span className="text-[#777]">{n.date}</span>
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  n.read ? 'bg-[#F4EEF1] text-[#666]' : 'bg-[#A50050] text-white'
+                }`}
+              >
+                <Bell className="w-4 h-4" />
               </div>
-              <p className="text-sm font-bold text-[#181818] mt-0.5">{n.title}</p>
-              <p className="text-xs text-[#555] mt-1 leading-relaxed">{n.description}</p>
-            </div>
-            {!n.read && (
-              <span className="text-[10px] font-bold text-[#A50050] shrink-0">NEW</span>
-            )}
-          </button>
-        ))}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-[#A50050]">{n.category}</span>
+                  <span className="text-[#777]">{n.date}</span>
+                </div>
+                <p className="text-sm font-bold text-[#181818] mt-0.5">{n.title}</p>
+                <p className="text-xs text-[#555] mt-1 leading-relaxed">{n.description}</p>
+              </div>
+              {!n.read && (
+                <span className="text-[10px] font-bold text-[#A50050] shrink-0">NEW</span>
+              )}
+            </button>
+          ))
+        )}
       </div>
     </div>
   );
@@ -118,12 +126,21 @@ export const MyProfilePage: React.FC = () => {
     profile,
     enrolledCourses,
     certificates,
+    attendance,
     navigate,
-    logoutDemo,
+    logout,
     firebaseUser,
-    signInWithGoogle,
     adminRole,
   } = useApp();
+
+  const attendancePct =
+    attendance.length > 0
+      ? Math.round(
+          (attendance.filter((a) => a.status === 'Present' || a.status === 'Late').length /
+            attendance.length) *
+            100
+        )
+      : 0;
 
   const menuItems: { label: string; sub: string; screen: ScreenId; icon: React.ReactNode }[] = [
     {
@@ -146,7 +163,10 @@ export const MyProfilePage: React.FC = () => {
     },
     {
       label: 'My Attendance',
-      sub: '88% overall studio attendance',
+      sub:
+        attendance.length > 0
+          ? `${attendancePct}% overall studio attendance`
+          : 'No attendance records yet',
       screen: 'attendance',
       icon: <CalendarCheck2 className="w-4 h-4" />,
     },
@@ -212,7 +232,7 @@ export const MyProfilePage: React.FC = () => {
             <p className="text-[10.5px] text-white/80">Courses</p>
           </div>
           <div className="border-x border-white/15">
-            <p className="text-base font-bold">88%</p>
+            <p className="text-base font-bold">{attendancePct}%</p>
             <p className="text-[10.5px] text-white/80">Attendance</p>
           </div>
           <div>
@@ -227,14 +247,14 @@ export const MyProfilePage: React.FC = () => {
         {!firebaseUser && (
           <div className="bg-white rounded-2xl p-4 border border-[#A50050]/25 shadow-xs flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#181818]">Sync Account with Firebase</p>
+              <p className="text-xs font-bold text-[#181818]">Sign In to Your IFDA Account</p>
               <p className="text-[11px] text-[#666] mt-0.5">
-                Sign in with Google to save courses, exams, and join WebRTC live classes.
+                Sign in with Email &amp; Password to enroll, attend live classes, and save progress.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => void signInWithGoogle()}
+              onClick={() => navigate('login')}
               className="px-3.5 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
             >
               <LogIn className="w-3.5 h-3.5" />
@@ -286,14 +306,16 @@ export const MyProfilePage: React.FC = () => {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={logoutDemo}
-          className="w-full py-3.5 rounded-2xl bg-white border border-[#A50050]/20 text-[#A50050] text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#F9E4EF]/60 transition"
-        >
-          <LogOut className="w-4 h-4" />
-          Logout
-        </button>
+        {firebaseUser && (
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="w-full py-3.5 rounded-2xl bg-white border border-[#A50050]/20 text-[#A50050] text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#F9E4EF]/60 transition"
+          >
+            <LogOut className="w-4 h-4" />
+            Logout
+          </button>
+        )}
       </div>
     </div>
   );
@@ -428,45 +450,59 @@ export const MyPaymentsPage: React.FC = () => {
       <div className="px-4 py-4 space-y-4">
         <div className="rounded-2xl bg-[#181818] text-white p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs text-white/70">Total Fees Paid (2026–27)</p>
+            <p className="text-xs text-white/70">Total Fees Paid</p>
             <p className="text-2xl font-extrabold text-[#D4A017] mt-1 tabular-nums">
               ₹{totalPaid.toLocaleString()}/-
             </p>
-            <p className="text-[11px] text-emerald-400 mt-1">No overdue balance</p>
+            <p className="text-[11px] text-white/70 mt-1">
+              {payments.length > 0
+                ? `${payments.length} receipt${payments.length === 1 ? '' : 's'} recorded`
+                : 'No fee transactions yet'}
+            </p>
           </div>
           <FileCheck className="w-10 h-10 text-[#D4A017]/80" />
         </div>
 
         <div className="space-y-3">
-          {payments.map((pay) => (
-            <div
-              key={pay.id}
-              className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <p className="text-[11px] font-mono text-[#A50050] font-semibold">
-                  {pay.receiptNo}
-                </p>
-                <p className="text-sm font-bold text-[#181818] truncate mt-0.5">{pay.title}</p>
-                <p className="text-xs text-[#666] mt-0.5">
-                  {pay.date} · {pay.method}
-                </p>
-              </div>
-              <div className="text-right shrink-0">
-                <p className="text-sm font-extrabold text-[#181818] tabular-nums">
-                  ₹{pay.amount.toLocaleString()}/-
-                </p>
-                <button
-                  type="button"
-                  onClick={() => showToast(`Downloading GST receipt ${pay.receiptNo}.pdf`)}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A50050] hover:underline"
-                >
-                  <Download className="w-3 h-3" />
-                  Receipt
-                </button>
-              </div>
+          {payments.length === 0 ? (
+            <div className="bg-white rounded-2xl p-8 text-center border border-black/[0.06]">
+              <CreditCard className="w-9 h-9 text-[#A50050]/40 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-[#181818]">No payments recorded yet</p>
+              <p className="text-xs text-[#666] mt-1">
+                Your admission and tuition fee receipts will appear here after enrollment.
+              </p>
             </div>
-          ))}
+          ) : (
+            payments.map((pay) => (
+              <div
+                key={pay.id}
+                className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-mono text-[#A50050] font-semibold">
+                    {pay.receiptNo}
+                  </p>
+                  <p className="text-sm font-bold text-[#181818] truncate mt-0.5">{pay.title}</p>
+                  <p className="text-xs text-[#666] mt-0.5">
+                    {pay.date} · {pay.method}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-sm font-extrabold text-[#181818] tabular-nums">
+                    ₹{pay.amount.toLocaleString()}/-
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => showToast(`Receipt ${pay.receiptNo} verified.`)}
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A50050] hover:underline"
+                  >
+                    <Download className="w-3 h-3" />
+                    Receipt
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -480,7 +516,10 @@ export const AttendancePage: React.FC = () => {
   const { attendance } = useApp();
   const presentCount = attendance.filter((a) => a.status === 'Present').length;
   const lateCount = attendance.filter((a) => a.status === 'Late').length;
-  const percent = Math.round(((presentCount + lateCount) / Math.max(1, attendance.length)) * 100);
+  const percent =
+    attendance.length > 0
+      ? Math.round(((presentCount + lateCount) / attendance.length) * 100)
+      : 0;
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
@@ -489,7 +528,7 @@ export const AttendancePage: React.FC = () => {
       <div className="px-4 py-4 space-y-4">
         <div className="bg-white rounded-2xl p-5 border border-black/[0.06] flex items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-[#A50050]">November 2026 Summary</p>
+            <p className="text-xs font-semibold text-[#A50050]">Attendance Summary</p>
             <h2 className="text-3xl font-extrabold text-[#181818] mt-1 tabular-nums">{percent}%</h2>
             <p className="text-xs text-[#666] mt-1">
               Present: {presentCount} · Late: {lateCount} · Absent:{' '}
@@ -501,29 +540,39 @@ export const AttendancePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-black/[0.06] divide-y divide-black/[0.05] overflow-hidden">
-          {attendance.map((rec) => (
-            <div key={rec.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-[#181818]">{rec.subject}</p>
-                <p className="text-xs text-[#666]">
-                  {rec.date} · {rec.mode}
-                </p>
+        {attendance.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center border border-black/[0.06]">
+            <CalendarCheck2 className="w-9 h-9 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No attendance records yet</p>
+            <p className="text-xs text-[#666] mt-1">
+              Your class attendance will appear here once sessions are logged.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-black/[0.06] divide-y divide-black/[0.05] overflow-hidden">
+            {attendance.map((rec) => (
+              <div key={rec.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[#181818]">{rec.subject}</p>
+                  <p className="text-xs text-[#666]">
+                    {rec.date} · {rec.mode}
+                  </p>
+                </div>
+                <span
+                  className={`text-xs font-bold ${
+                    rec.status === 'Present'
+                      ? 'text-emerald-700'
+                      : rec.status === 'Late'
+                      ? 'text-amber-700'
+                      : 'text-red-600'
+                  }`}
+                >
+                  {rec.status}
+                </span>
               </div>
-              <span
-                className={`text-xs font-bold ${
-                  rec.status === 'Present'
-                    ? 'text-emerald-700'
-                    : rec.status === 'Late'
-                    ? 'text-amber-700'
-                    : 'text-red-600'
-                }`}
-              >
-                {rec.status}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -664,25 +713,35 @@ export const FashionPortfolioPage: React.FC = () => {
           </form>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {portfolio.map((work) => (
-            <article
-              key={work.id}
-              className="bg-white rounded-2xl overflow-hidden border border-black/[0.06] shadow-xs"
-            >
-              <div className="h-44 bg-[#F9E4EF]">
-                <SafeImage src={work.image} alt={work.title} className="w-full h-full object-cover" />
-              </div>
-              <div className="p-4">
-                <p className="text-[11px] font-semibold text-[#A50050]">
-                  {work.category} · {work.season}
-                </p>
-                <h3 className="text-sm font-bold text-[#181818] mt-1">{work.title}</h3>
-                <p className="text-xs text-[#555] mt-1">{work.fabricNote}</p>
-              </div>
-            </article>
-          ))}
-        </div>
+        {portfolio.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center border border-black/[0.06]">
+            <ImageIcon className="w-9 h-9 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No portfolio pieces yet</p>
+            <p className="text-xs text-[#666] mt-1">
+              Tap &ldquo;Add Work&rdquo; above to upload your fashion sketches and garment photos.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {portfolio.map((work) => (
+              <article
+                key={work.id}
+                className="bg-white rounded-2xl overflow-hidden border border-black/[0.06] shadow-xs"
+              >
+                <div className="h-44 bg-[#F9E4EF]">
+                  <SafeImage src={work.image} alt={work.title} className="w-full h-full object-cover" />
+                </div>
+                <div className="p-4">
+                  <p className="text-[11px] font-semibold text-[#A50050]">
+                    {work.category} · {work.season}
+                  </p>
+                  <h3 className="text-sm font-bold text-[#181818] mt-1">{work.title}</h3>
+                  <p className="text-xs text-[#555] mt-1">{work.fabricNote}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -692,7 +751,7 @@ export const FashionPortfolioPage: React.FC = () => {
    SCREEN 30: SETTINGS PAGE
 ============================================================ */
 export const SettingsPage: React.FC = () => {
-  const { settings, updateSettings, navigate, showToast } = useApp();
+  const { settings, updateSettings, showToast } = useApp();
 
   const ToggleRow: React.FC<{
     label: string;
@@ -773,30 +832,6 @@ export const SettingsPage: React.FC = () => {
             <option value="1080p Full HD">1080p Full HD</option>
             <option value="720p Data Saver">720p Data Saver</option>
           </select>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2.5">
-          <p className="text-xs font-semibold text-[#A50050] uppercase tracking-wider">
-            Prototype Shortcuts
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('splash')}
-              className="py-2.5 px-3 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              View Splash Screen
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('login')}
-              className="py-2.5 px-3 rounded-xl bg-[#F4EEF1] text-[#181818] text-xs font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              View Login Screen
-            </button>
-          </div>
         </div>
       </div>
     </div>

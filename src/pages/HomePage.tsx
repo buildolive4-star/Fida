@@ -168,53 +168,63 @@ export const HomePage: React.FC = () => {
           </button>
         </div>
 
-        {/* Strict 3-Column Course Grid */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          {homeCourses.map((course) => (
-            <article
-              key={course.id}
-              onClick={() => navigate('course-details', { courseId: course.id })}
-              className="group cursor-pointer bg-white rounded-xl sm:rounded-2xl border border-[#A50050]/10 shadow-[0_3px_12px_rgba(24,24,24,0.06)] hover:shadow-[0_8px_20px_rgba(165,0,80,0.12)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col overflow-hidden"
-            >
-              {/* Top Course Image (~100px mobile, taller desktop) */}
-              <div className="relative h-[86px] sm:h-[136px] md:h-[160px] w-full overflow-hidden bg-[#F9E4EF]">
-                <SafeImage
-                  src={course.image}
-                  alt={course.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
-
-              {/* Card Body */}
-              <div className="p-1.5 sm:p-3 flex-1 flex flex-col justify-between text-center">
-                <h3 className="text-[10px] sm:text-[13px] md:text-sm font-semibold text-[#181818] leading-[1.25] line-clamp-2 min-h-[26px] sm:min-h-[36px] flex items-center justify-center">
-                  {course.homeDisplayName}
-                </h3>
-
-                {/* Duration & Fees in one row */}
-                <div className="mt-1.5 mb-2 pt-1.5 border-t border-black/[0.06] flex items-center justify-between gap-1 text-[8.5px] sm:text-[11.5px] tabular-nums">
-                  <span className="text-[#5A5A5A] font-medium truncate">{course.duration}</span>
-                  <span className="text-[#A50050] font-bold whitespace-nowrap">
-                    {course.feesFormatted}
-                  </span>
+        {/* Strict 3-Column Course Grid or Empty State */}
+        {homeCourses.length === 0 ? (
+          <div className="bg-[#FAF7F9] rounded-2xl p-6 text-center border border-[#A50050]/10">
+            <GraduationCap className="w-9 h-9 text-[#A50050]/45 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No courses published yet</p>
+            <p className="text-xs text-[#666] mt-1 max-w-xs mx-auto">
+              Courses added from the IFDA Admin Panel will appear here live automatically.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
+            {homeCourses.map((course) => (
+              <article
+                key={course.id}
+                onClick={() => navigate('course-details', { courseId: course.id })}
+                className="group cursor-pointer bg-white rounded-xl sm:rounded-2xl border border-[#A50050]/10 shadow-[0_3px_12px_rgba(24,24,24,0.06)] hover:shadow-[0_8px_20px_rgba(165,0,80,0.12)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col overflow-hidden"
+              >
+                {/* Top Course Image (~100px mobile, taller desktop) */}
+                <div className="relative h-[86px] sm:h-[136px] md:h-[160px] w-full overflow-hidden bg-[#F9E4EF]">
+                  <SafeImage
+                    src={course.image}
+                    alt={course.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
                 </div>
 
-                {/* Bottom Magenta Enroll Now Button */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate('course-details', { courseId: course.id });
-                  }}
-                  className="w-full py-1.5 sm:py-2 px-1.5 sm:px-3 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[9px] sm:text-xs font-semibold flex items-center justify-center gap-0.5 sm:gap-1 active:scale-95 transition whitespace-nowrap"
-                >
-                  <span>Enroll Now</span>
-                  <ArrowRight className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
+                {/* Card Body */}
+                <div className="p-1.5 sm:p-3 flex-1 flex flex-col justify-between text-center">
+                  <h3 className="text-[10px] sm:text-[13px] md:text-sm font-semibold text-[#181818] leading-[1.25] line-clamp-2 min-h-[26px] sm:min-h-[36px] flex items-center justify-center">
+                    {course.homeDisplayName}
+                  </h3>
+
+                  {/* Duration & Fees in one row */}
+                  <div className="mt-1.5 mb-2 pt-1.5 border-t border-black/[0.06] flex items-center justify-between gap-1 text-[8.5px] sm:text-[11.5px] tabular-nums">
+                    <span className="text-[#5A5A5A] font-medium truncate">{course.duration}</span>
+                    <span className="text-[#A50050] font-bold whitespace-nowrap">
+                      {course.feesFormatted}
+                    </span>
+                  </div>
+
+                  {/* Bottom Magenta Enroll Now Button */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('course-details', { courseId: course.id });
+                    }}
+                    className="w-full py-1.5 sm:py-2 px-1.5 sm:px-3 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[9px] sm:text-xs font-semibold flex items-center justify-center gap-0.5 sm:gap-1 active:scale-95 transition whitespace-nowrap"
+                  >
+                    <span>Enroll Now</span>
+                    <ArrowRight className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* SECTION 5: QUICK ACCESS FEATURES STRIP (#F9E4EF WITH MAGENTA VERTICAL DIVIDERS) */}

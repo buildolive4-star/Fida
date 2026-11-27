@@ -80,7 +80,16 @@ export const StudyMaterialsPage: React.FC = () => {
         </div>
 
         <div className="space-y-3">
-          {filtered.map((mat) => {
+          {filtered.length === 0 ? (
+            <div className="bg-white rounded-2xl p-8 text-center border border-black/5">
+              <FileText className="w-10 h-10 text-[#A50050]/40 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-[#181818]">No study materials published yet</p>
+              <p className="text-xs text-[#666] mt-1">
+                PDFs and notes uploaded by IFDA Admin will appear here live.
+              </p>
+            </div>
+          ) : (
+            filtered.map((mat) => {
             const bookmarked = bookmarkedMaterialIds.includes(mat.id);
             return (
               <article
@@ -124,7 +133,8 @@ export const StudyMaterialsPage: React.FC = () => {
                 </div>
               </article>
             );
-          })}
+          })
+          )}
         </div>
       </div>
     </div>
@@ -346,7 +356,16 @@ export const OnlineTestsPage: React.FC = () => {
       </div>
 
       <div className="px-4 py-4 space-y-3.5">
-        {filtered.map((test) => (
+        {filtered.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center border border-black/5">
+            <ClipboardCheck className="w-10 h-10 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No online tests in this section</p>
+            <p className="text-xs text-[#666] mt-1">
+              Quizzes and exams published by IFDA Admin will appear here live.
+            </p>
+          </div>
+        ) : (
+          filtered.map((test) => (
           <article
             key={test.id}
             className="bg-white rounded-2xl p-4 border border-black/[0.06] shadow-xs space-y-3"
@@ -413,7 +432,8 @@ export const OnlineTestsPage: React.FC = () => {
               </div>
             )}
           </article>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );

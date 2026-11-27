@@ -174,21 +174,9 @@ export const CourseLearningPage: React.FC = () => {
   );
   const [openMod, setOpenMod] = useState(course?.modules[0]?.id || '');
   const [discussionInput, setDiscussionInput] = useState('');
-  const [posts, setPosts] = useState([
-    {
-      id: 'd1',
-      author: 'Riya Kapoor (Batch B2)',
-      time: '2 hrs ago',
-      text: 'Ma’am, should we use 300 GSM cold-press paper for the watercolor bridal lehenga sheet?',
-      reply: 'Prof. Priya Sharma: Yes Riya! 300 GSM holds silk wash gradients cleanly without warping.',
-    },
-    {
-      id: 'd2',
-      author: 'Kabir Mehta',
-      time: 'Yesterday',
-      text: 'Loved the 9-head runway pose breakdown in Module 2. Really improved my shoulder tilt balance.',
-    },
-  ]);
+  const [posts, setPosts] = useState<
+    { id: string; author: string; time: string; text: string; reply?: string }[]
+  >([]);
 
   const handleAddPost = (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,67 +311,51 @@ export const CourseLearningPage: React.FC = () => {
 
         {tab === 'materials' && (
           <div className="space-y-3">
-            {studyMaterials.slice(0, 4).map((mat) => (
-              <div
-                key={mat.id}
-                className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#F9E4EF] text-[#A50050] flex items-center justify-center shrink-0">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#181818] truncate">{mat.title}</p>
-                    <p className="text-xs text-[#666]">
-                      {mat.fileType} · {mat.pages} Pages · {mat.fileSize}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('pdf-viewer', { materialId: mat.id })}
-                  className="px-3.5 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold shrink-0"
-                >
-                  View PDF
-                </button>
+            {studyMaterials.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 text-center border border-black/[0.06]">
+                <FileText className="w-8 h-8 text-[#A50050]/40 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-[#181818]">No study materials yet</p>
+                <p className="text-xs text-[#666] mt-1">
+                  PDFs published by IFDA Admin will appear here automatically.
+                </p>
               </div>
-            ))}
+            ) : (
+              studyMaterials.slice(0, 6).map((mat) => (
+                <div
+                  key={mat.id}
+                  className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#F9E4EF] text-[#A50050] flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#181818] truncate">{mat.title}</p>
+                      <p className="text-xs text-[#666]">
+                        {mat.fileType} · {mat.pages} Pages · {mat.fileSize}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('pdf-viewer', { materialId: mat.id })}
+                    className="px-3.5 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold shrink-0"
+                  >
+                    View PDF
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         )}
 
         {tab === 'assignments' && (
-          <div className="space-y-3">
-            {[
-              {
-                title: '9-Head Bridal Couture Croquis Sheet',
-                due: 'Due 04 Dec 2026',
-                status: 'Pending Submission',
-              },
-              {
-                title: 'Natural & Silk Swatch Identification Board',
-                due: 'Submitted 19 Nov 2026',
-                status: 'Graded: 94/100',
-              },
-            ].map((a) => (
-              <div
-                key={a.title}
-                className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-bold text-[#181818]">{a.title}</p>
-                  <p className="text-xs text-[#666] mt-0.5">
-                    {a.due} · <span className="text-[#A50050] font-semibold">{a.status}</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => showToast(`Assignment upload dialog ready for "${a.title}".`)}
-                  className="px-3.5 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold shrink-0"
-                >
-                  Upload
-                </button>
-              </div>
-            ))}
+          <div className="bg-white rounded-2xl p-6 text-center border border-black/[0.06]">
+            <BookOpen className="w-8 h-8 text-[#A50050]/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#181818]">No assignments posted yet</p>
+            <p className="text-xs text-[#666] mt-1">
+              Course assignments from your faculty will appear here when assigned.
+            </p>
           </div>
         )}
 
@@ -393,7 +365,7 @@ export const CourseLearningPage: React.FC = () => {
               <input
                 value={discussionInput}
                 onChange={(e) => setDiscussionInput(e.target.value)}
-                placeholder="Ask Prof. Priya Sharma or your batchmates..."
+                placeholder="Ask a question to your faculty or batchmates..."
                 className="flex-1 text-xs sm:text-sm px-3 py-2 rounded-xl bg-[#FAF7F9] focus:outline-none"
               />
               <button
@@ -405,20 +377,28 @@ export const CourseLearningPage: React.FC = () => {
               </button>
             </form>
 
-            {posts.map((p) => (
-              <div key={p.id} className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#181818]">{p.author}</span>
-                  <span className="text-[#777]">{p.time}</span>
-                </div>
-                <p className="text-xs sm:text-sm text-[#333]">{p.text}</p>
-                {p.reply && (
-                  <div className="p-3 rounded-xl bg-[#F9E4EF]/70 text-xs text-[#181818]">
-                    {p.reply}
-                  </div>
-                )}
+            {posts.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 text-center border border-black/[0.06]">
+                <p className="text-xs text-[#666]">
+                  No discussion posts yet. Be the first to ask a question!
+                </p>
               </div>
-            ))}
+            ) : (
+              posts.map((p) => (
+                <div key={p.id} className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#181818]">{p.author}</span>
+                    <span className="text-[#777]">{p.time}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#333]">{p.text}</p>
+                  {p.reply && (
+                    <div className="p-3 rounded-xl bg-[#F9E4EF]/70 text-xs text-[#181818]">
+                      {p.reply}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
           </div>
         )}
       </div>
@@ -690,9 +670,9 @@ export const LiveClassesPage: React.FC = () => {
     liveClasses,
     profile,
     firebaseUser,
-    signInWithGoogle,
     remindedClassIds,
     toggleClassReminder,
+    navigate,
     showToast,
   } = useApp();
   const [tab, setTab] = useState<'upcoming' | 'live' | 'recorded'>('live');
@@ -703,10 +683,11 @@ export const LiveClassesPage: React.FC = () => {
   const watchingRecording = liveClasses.find((c) => c.id === watchingRecordingId);
   const filtered = liveClasses.filter((c) => c.status === tab);
 
-  const handleJoinWebRtc = async (classId: string) => {
+  const handleJoinWebRtc = (classId: string) => {
     if (!firebaseUser) {
-      const user = await signInWithGoogle();
-      if (!user) return;
+      showToast('Please sign in inside the app to join the live WebRTC class.');
+      navigate('login');
+      return;
     }
     setJoinedWebRtcClassId(classId);
   };

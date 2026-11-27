@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User as FirebaseUser } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as updateFirebaseProfile,
+  User as FirebaseUser,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -11,7 +20,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import {
   AdminRole,
@@ -41,22 +49,6 @@ import {
   SupportTicket,
 } from '../types/app';
 import {
-  COURSES as STARTER_COURSES,
-  EVENTS as STARTER_EVENTS,
-  INITIAL_ATTENDANCE,
-  INITIAL_CERTIFICATES,
-  INITIAL_ENROLLED_COURSES,
-  INITIAL_EXAM_RESULTS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_PAYMENTS,
-  INITIAL_PORTFOLIO,
-  INITIAL_STUDENT_PROFILE,
-  INITIAL_TICKETS,
-  LIVE_CLASSES as STARTER_LIVE_CLASSES,
-  ONLINE_TESTS as STARTER_ONLINE_TESTS,
-  STUDY_MATERIALS as STARTER_STUDY_MATERIALS,
-} from '../data/mockData';
-import {
   auth,
   db,
   googleProvider,
@@ -67,6 +59,12 @@ import {
   normalizeCoAdminKey,
   OperationType,
 } from '../firebase';
+
+export interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+  needsProviderEnable?: boolean;
+}
 
 interface AppContextValue {
   route: RouteState;
@@ -79,36 +77,50 @@ interface AppContextValue {
   toastMessage: string | null;
   showToast: (msg: string) => void;
 
-  // Firebase Auth & Admin Session
+  // Firebase In-App Auth & Admin Session
   firebaseUser: FirebaseUser | null;
   authReady: boolean;
   isLoggedIn: boolean;
+  loginWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
+  registerWithEmail: (
+    name: string,
+    phone: string,
+    email: string,
+    password: string
+  ) => Promise<AuthActionResult>;
+  resetPasswordByEmail: (email: string) => Promise<AuthActionResult>;
   signInWithGoogle: () => Promise<FirebaseUser | null>;
-  loginDemo: (phoneOrEmail: string) => void;
-  registerDemo: (name: string, phone: string, email: string) => void;
-  logoutDemo: () => Promise<void>;
+  logout: () => Promise<void>;
 
   adminRole: AdminRole;
   adminSession: AdminSessionInfo | null;
-  loginAsMainAdmin: () => Promise<boolean>;
-  loginAsCoAdmin: (name: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginMainAdminWithPassword: (
+    password: string,
+    isFirstTimeSetup?: boolean
+  ) => Promise<AuthActionResult>;
+  loginAsMainAdminWithGoogle: () => Promise<boolean>;
+  loginAsCoAdmin: (name: string, password: string) => Promise<AuthActionResult>;
   exitAdminPanel: () => void;
   logoutAdminSession: () => Promise<void>;
 
-  // Live Catalog Data (Firestore with seamless starter fallback)
+  // 100% Live Firestore Catalog Data (Zero prototype/demo fallback)
   courses: CourseItem[];
   liveClasses: LiveClassItem[];
   studyMaterials: StudyMaterialItem[];
   onlineTests: OnlineTestItem[];
   events: FashionEvent[];
   instituteConfig: InstituteConfig;
-  catalogFromFirestore: boolean;
+  catalogLoaded: boolean;
 
   // Student Profile & Learning Data
   profile: StudentProfile;
   updateProfile: (updated: Partial<StudentProfile>) => Promise<void>;
   enrolledCourses: EnrolledCourse[];
-  enrollInCourse: (courseId: string, applicantName?: string, admissionDetails?: Partial<AdmissionRecord>) => Promise<void>;
+  enrollInCourse: (
+    courseId: string,
+    applicantName?: string,
+    admissionDetails?: Partial<AdmissionRecord>
+  ) => Promise<boolean>;
   toggleLessonComplete: (courseId: string, lessonId: string) => Promise<void>;
 
   remindedClassIds: string[];
@@ -125,11 +137,13 @@ interface AppContextValue {
     participantName: string,
     category: string,
     phone?: string
-  ) => Promise<EventRegistrationRecord>;
+  ) => Promise<EventRegistrationRecord | null>;
 
   certificates: CertificateRecord[];
   tickets: SupportTicket[];
-  createTicket: (ticket: Omit<SupportTicket, 'id' | 'status' | 'createdAt'>) => Promise<SupportTicket>;
+  createTicket: (
+    ticket: Omit<SupportTicket, 'id' | 'status' | 'createdAt'>
+  ) => Promise<SupportTicket | null>;
 
   notifications: NotificationItem[];
   unreadCount: number;
@@ -139,7 +153,7 @@ interface AppContextValue {
   payments: PaymentRecord[];
   attendance: AttendanceRecord[];
   portfolio: PortfolioWork[];
-  addPortfolioWork: (work: Omit<PortfolioWork, 'id' | 'createdAt'>) => Promise<void>;
+  addPortfolioWork: (work: Omit<PortfolioWork, 'id' | 'createdAt'>) => Promise<boolean>;
   settings: AppSettings;
   updateSettings: (partial: Partial<AppSettings>) => void;
 
@@ -151,8 +165,11 @@ interface AppContextValue {
   allCertificates: CertificateRecord[];
   allEventRegistrations: EventRegistrationRecord[];
 
-  seedStarterCatalogToFirestore: () => Promise<void>;
-  createCoAdmin: (name: string, password: string, permissions: CoAdminPermission[]) => Promise<{ ok: boolean; error?: string }>;
+  createCoAdmin: (
+    name: string,
+    password: string,
+    permissions: CoAdminPermission[]
+  ) => Promise<{ ok: boolean; error?: string }>;
   toggleCoAdminActive: (coAdmin: CoAdminRecord) => Promise<void>;
   resetCoAdminPassword: (coAdmin: CoAdminRecord, newPassword: string) => Promise<void>;
   deleteCoAdmin: (coAdminId: string) => Promise<void>;
@@ -173,7 +190,11 @@ interface AppContextValue {
   deleteEvent: (eventId: string) => Promise<void>;
 
   updateAdmissionStatus: (admissionId: string, status: AdmissionRecord['status']) => Promise<void>;
-  replySupportTicket: (ticketId: string, reply: string, status: SupportTicket['status']) => Promise<void>;
+  replySupportTicket: (
+    ticketId: string,
+    reply: string,
+    status: SupportTicket['status']
+  ) => Promise<void>;
   issueCertificate: (cert: Omit<CertificateRecord, 'id' | 'status'>) => Promise<void>;
   sendBroadcastNotification: (notif: {
     category: NotificationItem['category'];
@@ -186,7 +207,7 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const STORAGE_KEY = 'ifda_student_prefs_v2';
+const STORAGE_KEY = 'ifda_student_prefs_v3';
 
 function loadLocal<T>(key: string, fallback: T): T {
   try {
@@ -258,6 +279,74 @@ const DEFAULT_CONFIG: InstituteConfig = {
   isPublic: true,
 };
 
+const EMPTY_PROFILE: StudentProfile = {
+  name: 'Guest Student',
+  studentId: 'Not Signed In',
+  email: '',
+  phone: '',
+  dob: '',
+  gender: '',
+  fatherName: '',
+  motherName: '',
+  address: '',
+  city: '',
+  state: '',
+  pincode: '',
+  qualification: '',
+  batch: '',
+  photo: '',
+};
+
+function getFirebaseErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    return String((err as { code?: unknown }).code || '');
+  }
+  return '';
+}
+
+function mapFirebaseAuthError(err: unknown, fallback: string): AuthActionResult {
+  const code = getFirebaseErrorCode(err);
+  if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+    return {
+      ok: false,
+      needsProviderEnable: true,
+      error:
+        'In-app Email/Password sign-in is not enabled yet in Firebase Console. Enable Email/Password in Firebase Authentication → Sign-in method.',
+    };
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+    return { ok: false, error: 'Incorrect email or password. Please check and try again.' };
+  }
+  if (code === 'auth/user-not-found') {
+    return { ok: false, error: 'No account found with this email address.' };
+  }
+  if (code === 'auth/email-already-in-use') {
+    return { ok: false, error: 'An account already exists with this email. Please sign in instead.' };
+  }
+  if (code === 'auth/weak-password') {
+    return { ok: false, error: 'Password is too weak. Please use at least 6 characters.' };
+  }
+  if (code === 'auth/invalid-email') {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+  if (code === 'auth/too-many-requests') {
+    return { ok: false, error: 'Too many attempts. Please wait a minute and try again.' };
+  }
+  if (code === 'auth/network-request-failed') {
+    return { ok: false, error: 'Network error. Check your internet connection and retry.' };
+  }
+  return {
+    ok: false,
+    error: err instanceof Error ? err.message : fallback,
+  };
+}
+
+function isUserVerifiedInApp(user: FirebaseUser): boolean {
+  if (user.isAnonymous) return false;
+  if (user.emailVerified) return true;
+  return user.providerData.some((p) => p.providerId === 'password');
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [history, setHistory] = useState<RouteState[]>([{ screen: 'home' }]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -267,26 +356,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authReady, setAuthReady] = useState(false);
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(null);
 
-  // Catalog state (Firestore live data overrides starter data once synced)
+  // 100% Live Firestore Catalog State (Zero prototype fallback)
   const [fsCourses, setFsCourses] = useState<CourseItem[]>([]);
   const [fsLiveClasses, setFsLiveClasses] = useState<LiveClassItem[]>([]);
   const [fsMaterials, setFsMaterials] = useState<StudyMaterialItem[]>([]);
   const [fsTests, setFsTests] = useState<OnlineTestItem[]>([]);
   const [fsEvents, setFsEvents] = useState<FashionEvent[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [instituteConfig, setInstituteConfig] = useState<InstituteConfig>(DEFAULT_CONFIG);
 
-  // User data state
-  const [profile, setProfile] = useState<StudentProfile>(INITIAL_STUDENT_PROFILE);
-  const [enrolledCourses, setEnrolledCourses] = useState<EnrolledCourse[]>(INITIAL_ENROLLED_COURSES);
-  const [examResults, setExamResults] = useState<ExamResultRecord[]>(INITIAL_EXAM_RESULTS);
+  // Clean Empty User Data State (populated ONLY by real user actions & Firestore)
+  const [profile, setProfile] = useState<StudentProfile>(EMPTY_PROFILE);
+  const [enrolledCourses, setEnrolledCourses] = useState<EnrolledCourse[]>([]);
+  const [examResults, setExamResults] = useState<ExamResultRecord[]>([]);
   const [registeredEvents, setRegisteredEvents] = useState<EventRegistrationRecord[]>([]);
-  const [certificates, setCertificates] = useState<CertificateRecord[]>(INITIAL_CERTIFICATES);
-  const [tickets, setTickets] = useState<SupportTicket[]>(INITIAL_TICKETS);
-  const [personalNotifs, setPersonalNotifs] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [personalNotifs, setPersonalNotifs] = useState<NotificationItem[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<NotificationItem[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>(INITIAL_PAYMENTS);
-  const [attendance] = useState<AttendanceRecord[]>(INITIAL_ATTENDANCE);
-  const [portfolio, setPortfolio] = useState<PortfolioWork[]>(INITIAL_PORTFOLIO);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [attendance] = useState<AttendanceRecord[]>([]);
+  const [portfolio, setPortfolio] = useState<PortfolioWork[]>([]);
 
   // Admin datasets
   const [coAdmins, setCoAdmins] = useState<CoAdminRecord[]>([]);
@@ -296,12 +386,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allCertificates, setAllCertificates] = useState<CertificateRecord[]>([]);
   const [allEventRegistrations, setAllEventRegistrations] = useState<EventRegistrationRecord[]>([]);
 
-  // Local device preferences
+  // Local device preferences (clean defaults)
   const [remindedClassIds, setRemindedClassIds] = useState<string[]>(() =>
-    loadLocal('remindedClassIds', ['live-2'])
+    loadLocal('remindedClassIds', [])
   );
   const [bookmarkedMaterialIds, setBookmarkedMaterialIds] = useState<string[]>(() =>
-    loadLocal('bookmarkedMaterialIds', ['mat-1'])
+    loadLocal('bookmarkedMaterialIds', [])
   );
   const [settings, setSettings] = useState<AppSettings>(() =>
     loadLocal('settings', {
@@ -337,14 +427,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(user);
       if (!user) {
         setAdminSession(null);
-        setProfile(INITIAL_STUDENT_PROFILE);
+        setProfile(EMPTY_PROFILE);
+        setEnrolledCourses([]);
+        setExamResults([]);
+        setRegisteredEvents([]);
+        setCertificates([]);
+        setTickets([]);
+        setPersonalNotifs([]);
+        setBroadcastNotifs([]);
+        setPayments([]);
+        setPortfolio([]);
         setAuthReady(true);
         return;
       }
 
-      // Check Main Admin
+      const verified = isUserVerifiedInApp(user);
+      const isCoAdminInternalAccount = Boolean(user.email?.endsWith('@coadmin.ifda.internal'));
+
+      // Check Main Admin (buildolive4@gmail.com)
       const isMain =
-        user.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
+        user.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() && verified;
 
       if (isMain) {
         setAdminSession({
@@ -366,6 +468,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               coAdminId: String(d.coAdminId || ''),
               permissions: ALL_PERMISSIONS,
             });
+            if (isCoAdminInternalAccount) {
+              setProfile({
+                ...EMPTY_PROFILE,
+                uid: user.uid,
+                name: String(d.name || 'Co-Admin'),
+                studentId: 'CO-ADMIN',
+                email: String(d.email || ''),
+                batch: 'IFDA Admin Team',
+              });
+            }
           } else {
             setAdminSession(null);
           }
@@ -374,49 +486,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      // Ensure student profile exists in users/{uid}
-      try {
-        const userRef = doc(db, 'users', user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const d = userSnap.data();
-          setProfile({
-            uid: user.uid,
-            name: String(d.name || user.displayName || 'IFDA Student'),
-            studentId: String(d.studentId || `IFDA-2026-${user.uid.slice(0, 4).toUpperCase()}`),
-            email: String(d.email || user.email || ''),
-            phone: String(d.phone || ''),
-            dob: String(d.dob || '14 May 2004'),
-            gender: String(d.gender || 'Female'),
-            fatherName: String(d.fatherName || ''),
-            motherName: String(d.motherName || ''),
-            address: String(d.address || ''),
-            city: String(d.city || 'New Delhi'),
-            state: String(d.state || 'Delhi'),
-            pincode: String(d.pincode || ''),
-            qualification: String(d.qualification || '12th Pass / Undergraduate'),
-            batch: String(d.batch || 'ACFD 2026–27'),
-            photo: String(d.photo || user.photoURL || INITIAL_STUDENT_PROFILE.photo),
-          });
-        } else if (user.emailVerified) {
-          const newProfile: StudentProfile = {
-            ...INITIAL_STUDENT_PROFILE,
-            uid: user.uid,
-            name: (user.displayName || 'IFDA Student').slice(0, 120),
-            email: (user.email || '').slice(0, 160),
-            studentId: `IFDA-2026-${user.uid.slice(0, 4).toUpperCase()}`,
-            photo: (user.photoURL || INITIAL_STUDENT_PROFILE.photo).slice(0, 500),
-          };
-          setProfile(newProfile);
-          await setDoc(userRef, {
-            ...newProfile,
-            uid: user.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+      // Sync real student profile in users/{uid} (skip internal Co-Admin auth accounts)
+      if (!isCoAdminInternalAccount) {
+        try {
+          const userRef = doc(db, 'users', user.uid);
+          const userSnap = await getDoc(userRef);
+          if (userSnap.exists()) {
+            const d = userSnap.data();
+            setProfile({
+              uid: user.uid,
+              name: String(d.name || user.displayName || 'IFDA Student'),
+              studentId: String(d.studentId || `IFDA-2026-${user.uid.slice(0, 4).toUpperCase()}`),
+              email: String(d.email || user.email || ''),
+              phone: String(d.phone || ''),
+              dob: String(d.dob || ''),
+              gender: String(d.gender || ''),
+              fatherName: String(d.fatherName || ''),
+              motherName: String(d.motherName || ''),
+              address: String(d.address || ''),
+              city: String(d.city || ''),
+              state: String(d.state || ''),
+              pincode: String(d.pincode || ''),
+              qualification: String(d.qualification || ''),
+              batch: String(d.batch || ''),
+              photo: String(d.photo || user.photoURL || ''),
+            });
+          } else if (verified) {
+            const fallbackName =
+              user.displayName || (user.email ? user.email.split('@')[0] : 'IFDA Student');
+            const newProfile: StudentProfile = {
+              ...EMPTY_PROFILE,
+              uid: user.uid,
+              name: fallbackName.slice(0, 120),
+              email: (user.email || '').slice(0, 160),
+              studentId: `IFDA-${new Date().getFullYear()}-${user.uid.slice(0, 4).toUpperCase()}`,
+              photo: (user.photoURL || '').slice(0, 500),
+            };
+            setProfile(newProfile);
+            await setDoc(userRef, {
+              ...newProfile,
+              uid: user.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          console.warn('Profile sync note:', err);
         }
-      } catch (err) {
-        console.warn('Profile sync note:', err);
       }
 
       setAuthReady(true);
@@ -427,7 +543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const adminRole: AdminRole = adminSession?.role || 'none';
 
-  // 2. Public Published Catalog Listeners (Runs for everyone — students & admins!)
+  // 2. Public Published Catalog Listeners (100% Real Firestore — updates live as Admin saves!)
   useEffect(() => {
     const isAdmin = adminRole !== 'none';
     const unsubs: (() => void)[] = [];
@@ -440,8 +556,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         coursesQ,
         (snap) => {
           setFsCourses(snap.docs.map((d) => ({ ...(d.data() as CourseItem), id: d.id })));
+          setCatalogLoaded(true);
         },
-        (err) => console.warn('Courses listener:', err.message)
+        (err) => {
+          console.warn('Courses listener:', err.message);
+          setCatalogLoaded(true);
+        }
       )
     );
 
@@ -471,7 +591,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return {
                 ...(raw as StudyMaterialItem),
                 id: d.id,
-                updatedAt: String(raw.updatedAtLabel || raw.updatedAt || '2026'),
+                updatedAt: String(raw.updatedAtLabel || raw.updatedAt || 'Recent'),
               };
             })
           );
@@ -533,7 +653,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubs.forEach((u) => u());
   }, [adminRole]);
 
-  // 3. Student Private Data Listeners (Only when authenticated!)
+  // 3. Student Private Data Listeners (Only when authenticated — sets exact Firestore state!)
   useEffect(() => {
     if (!authReady || !firebaseUser) return;
     const uid = firebaseUser.uid;
@@ -543,8 +663,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'enrollments'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => ({ ...(d.data() as EnrolledCourse), id: d.id }));
-          if (rows.length > 0) setEnrolledCourses(rows);
+          setEnrolledCourses(snap.docs.map((d) => ({ ...(d.data() as EnrolledCourse), id: d.id })));
         },
         (err) => console.warn('Enrollments listener:', err.message)
       )
@@ -554,8 +673,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'examResults'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => ({ ...(d.data() as ExamResultRecord), id: d.id }));
-          if (rows.length > 0) setExamResults(rows);
+          setExamResults(snap.docs.map((d) => ({ ...(d.data() as ExamResultRecord), id: d.id })));
         },
         (err) => console.warn('Exam results listener:', err.message)
       )
@@ -577,8 +695,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'certificates'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => ({ ...(d.data() as CertificateRecord), id: d.id }));
-          if (rows.length > 0) setCertificates(rows);
+          setCertificates(snap.docs.map((d) => ({ ...(d.data() as CertificateRecord), id: d.id })));
         },
         (err) => console.warn('Certs listener:', err.message)
       )
@@ -588,15 +705,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'tickets'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => {
-            const raw = d.data();
-            return {
-              ...(raw as SupportTicket),
-              id: d.id,
-              createdAt: String(raw.createdAtLabel || 'Recent'),
-            };
-          });
-          if (rows.length > 0) setTickets(rows);
+          setTickets(
+            snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                ...(raw as SupportTicket),
+                id: d.id,
+                createdAt: String(raw.createdAtLabel || 'Recent'),
+              };
+            })
+          );
         },
         (err) => console.warn('Tickets listener:', err.message)
       )
@@ -606,8 +724,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'notifications'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => ({ ...(d.data() as NotificationItem), id: d.id }));
-          if (rows.length > 0) setPersonalNotifs(rows);
+          setPersonalNotifs(
+            snap.docs.map((d) => ({ ...(d.data() as NotificationItem), id: d.id }))
+          );
         },
         (err) => console.warn('User notifs listener:', err.message)
       )
@@ -629,8 +748,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'payments'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => ({ ...(d.data() as PaymentRecord), id: d.id }));
-          if (rows.length > 0) setPayments(rows);
+          setPayments(snap.docs.map((d) => ({ ...(d.data() as PaymentRecord), id: d.id })));
         },
         (err) => console.warn('Payments listener:', err.message)
       )
@@ -640,15 +758,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onSnapshot(
         query(collection(db, 'portfolio'), where('userId', '==', uid)),
         (snap) => {
-          const rows = snap.docs.map((d) => {
-            const raw = d.data();
-            return {
-              ...(raw as PortfolioWork),
-              id: d.id,
-              createdAt: String(raw.createdAtLabel || '2026'),
-            };
-          });
-          if (rows.length > 0) setPortfolio(rows);
+          setPortfolio(
+            snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                ...(raw as PortfolioWork),
+                id: d.id,
+                createdAt: String(raw.createdAtLabel || 'Recent'),
+              };
+            })
+          );
         },
         (err) => console.warn('Portfolio listener:', err.message)
       )
@@ -764,14 +883,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser, adminRole]);
 
-  // Resolved catalog arrays (live Firestore data takes priority; starter catalog acts as fallback when empty)
-  const courses = fsCourses.length > 0 ? fsCourses : STARTER_COURSES;
-  const liveClasses = fsLiveClasses.length > 0 ? fsLiveClasses : STARTER_LIVE_CLASSES;
-  const studyMaterials = fsMaterials.length > 0 ? fsMaterials : STARTER_STUDY_MATERIALS;
-  const onlineTests = fsTests.length > 0 ? fsTests : STARTER_ONLINE_TESTS;
-  const events = fsEvents.length > 0 ? fsEvents : STARTER_EVENTS;
-  const catalogFromFirestore =
-    fsCourses.length > 0 || fsLiveClasses.length > 0 || fsMaterials.length > 0;
+  // 100% Real Firestore Catalog (NO prototype / starter fallback)
+  const courses = fsCourses;
+  const liveClasses = fsLiveClasses;
+  const studyMaterials = fsMaterials;
+  const onlineTests = fsTests;
+  const events = fsEvents;
 
   const notifications = [...broadcastNotifs, ...personalNotifs].filter(
     (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
@@ -808,39 +925,102 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  // Auth Actions
+  // =========================================================================
+  // IN-APP FIREBASE AUTH ACTIONS (ZERO CHROME REDIRECT!)
+  // =========================================================================
+  const loginWithEmail = async (email: string, password: string): Promise<AuthActionResult> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+    if (password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+    try {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
+      setHistory([{ screen: 'home' }]);
+      return { ok: true };
+    } catch (err) {
+      return mapFirebaseAuthError(err, 'Unable to sign in. Please verify your email and password.');
+    }
+  };
+
+  const registerWithEmail = async (
+    name: string,
+    phone: string,
+    email: string,
+    password: string
+  ): Promise<AuthActionResult> => {
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanName || !cleanEmail || !cleanEmail.includes('@')) {
+      return { ok: false, error: 'Please enter your full name and valid email address.' };
+    }
+    if (password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters long.' };
+    }
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      await updateFirebaseProfile(cred.user, { displayName: cleanName });
+
+      const newProfile: StudentProfile = {
+        ...EMPTY_PROFILE,
+        uid: cred.user.uid,
+        name: cleanName.slice(0, 120),
+        phone: cleanPhone.slice(0, 30),
+        email: cleanEmail.slice(0, 160),
+        studentId: `IFDA-${new Date().getFullYear()}-${cred.user.uid.slice(0, 4).toUpperCase()}`,
+      };
+      setProfile(newProfile);
+
+      await setDoc(doc(db, 'users', cred.user.uid), {
+        ...newProfile,
+        uid: cred.user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      showToast(`Welcome to IFDA, ${cleanName}!`);
+      setHistory([{ screen: 'home' }]);
+      return { ok: true };
+    } catch (err) {
+      return mapFirebaseAuthError(err, 'Could not create student account.');
+    }
+  };
+
+  const resetPasswordByEmail = async (email: string): Promise<AuthActionResult> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { ok: false, error: 'Enter your registered email address first.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      showToast(`Password reset link sent to ${cleanEmail}`);
+      return { ok: true };
+    } catch (err) {
+      return mapFirebaseAuthError(err, 'Could not send password reset email.');
+    }
+  };
+
   const signInWithGoogle = async (): Promise<FirebaseUser | null> => {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
       return cred.user;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Google sign-in cancelled.');
+      const code = getFirebaseErrorCode(err);
+      if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
+        showToast('Google popup was blocked or closed. Use Email & Password inside the app.');
+      } else {
+        showToast('Use Email & Password login inside the app for mobile/APK reliability.');
+      }
       return null;
     }
   };
 
-  const loginDemo = (phoneOrEmail: string) => {
-    if (phoneOrEmail.includes('@')) {
-      setProfile((p) => ({ ...p, email: phoneOrEmail }));
-    }
-    showToast(`Welcome to IFDA Student App!`);
-    setHistory([{ screen: 'home' }]);
-  };
-
-  const registerDemo = (name: string, phone: string, email: string) => {
-    setProfile((p) => ({
-      ...p,
-      name: name.trim() || p.name,
-      phone: phone.trim() || p.phone,
-      email: email.trim() || p.email,
-      studentId: `IFDA-2026-${Math.floor(1000 + Math.random() * 8999)}`,
-    }));
-    showToast('Profile ready! Sign in with Google to sync with Firebase.');
-    setHistory([{ screen: 'home' }]);
-  };
-
-  const logoutDemo = async () => {
+  const logout = async () => {
     setDrawerOpen(false);
     try {
       await signOut(auth);
@@ -848,18 +1028,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore
     }
     setAdminSession(null);
+    setProfile(EMPTY_PROFILE);
+    setEnrolledCourses([]);
+    setExamResults([]);
+    setRegisteredEvents([]);
+    setCertificates([]);
+    setTickets([]);
+    setPersonalNotifs([]);
+    setPayments([]);
+    setPortfolio([]);
     showToast('Signed out safely.');
     setHistory([{ screen: 'login' }]);
   };
 
-  // Admin Gate Actions
-  const loginAsMainAdmin = async (): Promise<boolean> => {
+  // =========================================================================
+  // ADMIN GATE ACTIONS (100% IN-APP FOR MAIN ADMIN & CO-ADMIN!)
+  // =========================================================================
+  const loginMainAdminWithPassword = async (
+    password: string,
+    isFirstTimeSetup = false
+  ): Promise<AuthActionResult> => {
+    if (password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+    try {
+      const cred = isFirstTimeSetup
+        ? await createUserWithEmailAndPassword(auth, MAIN_ADMIN_EMAIL, password)
+        : await signInWithEmailAndPassword(auth, MAIN_ADMIN_EMAIL, password);
+
+      if (cred.user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase()) {
+        await signOut(auth);
+        return { ok: false, error: `Only ${MAIN_ADMIN_EMAIL} is authorized as Main Admin.` };
+      }
+
+      if (isFirstTimeSetup) {
+        await updateFirebaseProfile(cred.user, { displayName: 'IFDA Main Admin' }).catch(() => {});
+      }
+
+      setAdminSession({
+        role: 'main-admin',
+        name: cred.user.displayName || 'IFDA Main Admin',
+        email: MAIN_ADMIN_EMAIL,
+        permissions: ALL_PERMISSIONS,
+      });
+      showToast('Main Admin verified! Opening Admin Panel.');
+      setHistory([{ screen: 'admin-dashboard' }]);
+      return { ok: true };
+    } catch (err) {
+      return mapFirebaseAuthError(err, 'Main Admin sign-in failed.');
+    }
+  };
+
+  const loginAsMainAdminWithGoogle = async (): Promise<boolean> => {
     let user = auth.currentUser;
     if (!user || user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase()) {
       user = await signInWithGoogle();
     }
     if (!user) return false;
-    if (user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase() || !user.emailVerified) {
+    if (user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase() || !isUserVerifiedInApp(user)) {
       showToast(`Access denied. Only ${MAIN_ADMIN_EMAIL} can sign in as Main Admin.`);
       return false;
     }
@@ -877,25 +1103,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loginAsCoAdmin = async (
     name: string,
     password: string
-  ): Promise<{ ok: boolean; error?: string }> => {
+  ): Promise<AuthActionResult> => {
     const usernameKey = normalizeCoAdminKey(name);
     if (!usernameKey || password.trim().length < 4) {
       return { ok: false, error: 'Enter valid Co-Admin Name and Password (min 4 characters).' };
     }
 
-    // Ensure Firebase Google session exists so Firestore security rules can verify UID + hash
-    let user = auth.currentUser;
-    if (!user) {
-      user = await signInWithGoogle();
-    }
-    if (!user || !user.emailVerified) {
-      return {
-        ok: false,
-        error: 'Please complete the Google account verification popup to bind your Co-Admin session.',
-      };
+    const providedHash = await hashCoAdminPassword(usernameKey, password);
+    // Deterministic in-app Firebase Email/Password session (zero Chrome redirect!)
+    const authEmail = `${usernameKey}.${providedHash.slice(0, 8)}@coadmin.ifda.internal`;
+    const authPassword = `IFDA#${providedHash.slice(8, 32)}`;
+
+    let user: FirebaseUser | null = null;
+    try {
+      if (auth.currentUser && auth.currentUser.email?.toLowerCase() !== authEmail.toLowerCase()) {
+        await signOut(auth);
+      }
+      if (auth.currentUser && auth.currentUser.email?.toLowerCase() === authEmail.toLowerCase()) {
+        user = auth.currentUser;
+      } else {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, authEmail, authPassword);
+          user = cred.user;
+        } catch (signInErr) {
+          const code = getFirebaseErrorCode(signInErr);
+          if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+            return mapFirebaseAuthError(signInErr, 'Enable Email/Password in Firebase Console.');
+          }
+          if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+            const created = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+            user = created.user;
+          } else {
+            return mapFirebaseAuthError(signInErr, 'Co-Admin authentication failed.');
+          }
+        }
+      }
+    } catch (err) {
+      return mapFirebaseAuthError(err, 'Co-Admin login failed.');
     }
 
-    const providedHash = await hashCoAdminPassword(usernameKey, password);
+    if (!user) {
+      return { ok: false, error: 'Unable to start Co-Admin session.' };
+    }
+
+    // Firestore Security Rules strictly verify coAdmins/{usernameKey}.active == true && passHash == providedHash
     const adminDocRef = doc(db, 'admins', user.uid);
     try {
       const existingSnap = await getDoc(adminDocRef);
@@ -904,7 +1155,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           coAdminId: usernameKey,
           name: name.trim().slice(0, 100),
           providedHash,
-          email: (user.email || '').slice(0, 160),
+          email: authEmail.slice(0, 160),
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -914,7 +1165,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: name.trim().slice(0, 100),
           role: 'co-admin',
           providedHash,
-          email: (user.email || '').slice(0, 160),
+          email: authEmail.slice(0, 160),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -923,7 +1174,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAdminSession({
         role: 'co-admin',
         name: name.trim(),
-        email: user.email || '',
+        email: authEmail,
         coAdminId: usernameKey,
         permissions: ALL_PERMISSIONS,
       });
@@ -931,6 +1182,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setHistory([{ screen: 'admin-dashboard' }]);
       return { ok: true };
     } catch {
+      // Invalid Co-Admin name/password or disabled account — sign out immediately!
+      try {
+        await signOut(auth);
+      } catch {
+        // ignore
+      }
       return {
         ok: false,
         error: 'Invalid Co-Admin Name or Password, or this Co-Admin account is disabled.',
@@ -944,65 +1201,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logoutAdminSession = async () => {
-    if (adminRole === 'co-admin' && auth.currentUser) {
+    const wasCoAdmin = adminRole === 'co-admin';
+    if (wasCoAdmin && auth.currentUser) {
       try {
         await deleteDoc(doc(db, 'admins', auth.currentUser.uid));
       } catch {
         // ignore
       }
     }
+    try {
+      await signOut(auth);
+    } catch {
+      // ignore
+    }
     setAdminSession(null);
     setHistory([{ screen: 'home' }]);
     showToast('Admin session closed.');
   };
 
-  // Student Actions (Firestore persisted when signed in!)
+  // =========================================================================
+  // STUDENT ACTIONS (REAL FIRESTORE ONLY — REQUIRES SIGN-IN)
+  // =========================================================================
   const updateProfile = async (updated: Partial<StudentProfile>) => {
+    if (!auth.currentUser) {
+      showToast('Please sign in to save your student profile.');
+      navigate('login');
+      return;
+    }
     const next = { ...profile, ...updated };
     setProfile(next);
-    if (auth.currentUser) {
-      try {
-        const uid = auth.currentUser.uid;
-        const userRef = doc(db, 'users', uid);
-        const snap = await getDoc(userRef);
-        const payload = {
-          uid,
-          name: next.name.slice(0, 120),
-          studentId: next.studentId.slice(0, 40),
-          email: next.email.slice(0, 160),
-          phone: next.phone.slice(0, 30),
-          dob: next.dob.slice(0, 30),
-          gender: next.gender.slice(0, 30),
-          fatherName: next.fatherName.slice(0, 120),
-          motherName: next.motherName.slice(0, 120),
-          address: next.address.slice(0, 300),
-          city: next.city.slice(0, 80),
-          state: next.state.slice(0, 80),
-          pincode: next.pincode.slice(0, 20),
-          qualification: next.qualification.slice(0, 160),
-          batch: next.batch.slice(0, 120),
-          photo: next.photo.slice(0, 500),
-          updatedAt: serverTimestamp(),
-        };
-        if (snap.exists()) {
-          await updateDoc(userRef, payload);
-        } else {
-          await setDoc(userRef, { ...payload, createdAt: serverTimestamp() });
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `users/${auth.currentUser.uid}`);
+    try {
+      const uid = auth.currentUser.uid;
+      const userRef = doc(db, 'users', uid);
+      const snap = await getDoc(userRef);
+      const payload = {
+        uid,
+        name: (next.name || 'IFDA Student').slice(0, 120),
+        studentId: (next.studentId || `IFDA-2026-${uid.slice(0, 4).toUpperCase()}`).slice(0, 40),
+        email: (next.email || auth.currentUser.email || '').slice(0, 160),
+        phone: (next.phone || '').slice(0, 30),
+        dob: (next.dob || '').slice(0, 30),
+        gender: (next.gender || '').slice(0, 30),
+        fatherName: (next.fatherName || '').slice(0, 120),
+        motherName: (next.motherName || '').slice(0, 120),
+        address: (next.address || '').slice(0, 300),
+        city: (next.city || '').slice(0, 80),
+        state: (next.state || '').slice(0, 80),
+        pincode: (next.pincode || '').slice(0, 20),
+        qualification: (next.qualification || '').slice(0, 160),
+        batch: (next.batch || '').slice(0, 120),
+        photo: (next.photo || '').slice(0, 500),
+        updatedAt: serverTimestamp(),
+      };
+      if (snap.exists()) {
+        await updateDoc(userRef, payload);
+      } else {
+        await setDoc(userRef, { ...payload, createdAt: serverTimestamp() });
       }
+      showToast('Profile saved successfully.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${auth.currentUser.uid}`);
     }
-    showToast('Profile saved successfully.');
   };
 
   const enrollInCourse = async (
     courseId: string,
     applicantName?: string,
     admissionDetails?: Partial<AdmissionRecord>
-  ) => {
+  ): Promise<boolean> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to submit your admission form.');
+      navigate('login');
+      return false;
+    }
     const course = courses.find((c) => c.id === courseId);
-    if (!course) return;
+    if (!course) return false;
     const totalLessons = course.modules.reduce((acc, m) => acc + m.lessons.length, 0);
     const todayLabel = new Date().toLocaleDateString('en-IN', {
       day: '2-digit',
@@ -1010,138 +1283,111 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       year: 'numeric',
     });
 
-    const newEnrollment: EnrolledCourse = {
-      courseId,
-      enrolledDate: todayLabel,
-      status: 'ongoing',
-      completedLessonIds: [],
-      totalLessons,
-      batchCode: `${course.shortCode}-2026-N1`,
-      nextClassText: 'Orientation Live • Monday, 11:00 AM',
-    };
+    const uid = auth.currentUser.uid;
+    const receiptNo = `IFDA-REC-${Math.floor(1000 + Math.random() * 8999)}`;
+    const paymentId = makeSafeDocId('pay');
 
-    setEnrolledCourses((prev) =>
-      prev.some((e) => e.courseId === courseId) ? prev : [newEnrollment, ...prev]
-    );
+    try {
+      const admId = makeSafeDocId('adm', course.shortCode);
+      await setDoc(doc(db, 'admissions', admId), {
+        id: admId,
+        userId: uid,
+        courseId: course.id,
+        courseName: course.name.slice(0, 180),
+        fullName: (applicantName || profile.name || 'Student').slice(0, 120),
+        fatherName: (admissionDetails?.fatherName || profile.fatherName || '').slice(0, 120),
+        motherName: (admissionDetails?.motherName || profile.motherName || '').slice(0, 120),
+        dob: (admissionDetails?.dob || profile.dob || '').slice(0, 40),
+        gender: (admissionDetails?.gender || profile.gender || '').slice(0, 30),
+        mobile: (admissionDetails?.mobile || profile.phone || '0000000000').slice(0, 30),
+        email: (admissionDetails?.email || profile.email || auth.currentUser.email || '').slice(
+          0,
+          160
+        ),
+        address: (admissionDetails?.address || profile.address || '').slice(0, 300),
+        city: (admissionDetails?.city || profile.city || '').slice(0, 80),
+        state: (admissionDetails?.state || profile.state || '').slice(0, 80),
+        pincode: (admissionDetails?.pincode || profile.pincode || '').slice(0, 20),
+        qualification: (admissionDetails?.qualification || profile.qualification || '').slice(
+          0,
+          160
+        ),
+        schoolCollege: (admissionDetails?.schoolCollege || '').slice(0, 180),
+        passingYear: (admissionDetails?.passingYear || '').slice(0, 20),
+        percentage: (admissionDetails?.percentage || '').slice(0, 30),
+        photoFile: (admissionDetails?.photoFile || '').slice(0, 500),
+        idProofFile: (admissionDetails?.idProofFile || '').slice(0, 500),
+        eduCertFile: (admissionDetails?.eduCertFile || '').slice(0, 500),
+        admissionFee: course.admissionFee,
+        status: 'Submitted',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
 
-    const receiptNo = `IFDA-REC-${Math.floor(9100 + Math.random() * 899)}`;
-    const newPayment: PaymentRecord = {
-      id: makeSafeDocId('pay'),
-      receiptNo,
-      title: `${course.shortCode} – Admission Registration Fee`,
-      amount: course.admissionFee,
-      date: todayLabel,
-      method: 'Online Admission Portal',
-      status: 'Paid',
-    };
-    setPayments((prev) => [newPayment, ...prev]);
+      const enrId = `${uid}_${course.id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+      await setDoc(doc(db, 'enrollments', enrId), {
+        id: enrId,
+        userId: uid,
+        courseId: course.id,
+        studentName: (applicantName || profile.name || 'Student').slice(0, 120),
+        enrolledDate: todayLabel,
+        status: 'ongoing',
+        completedLessonIds: [],
+        totalLessons,
+        batchCode: `${course.shortCode}-${new Date().getFullYear()}`,
+        nextClassText: 'Check Live Classes tab for schedule',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
 
-    if (auth.currentUser) {
-      const uid = auth.currentUser.uid;
-      try {
-        const admId = makeSafeDocId('adm', course.shortCode);
-        await setDoc(doc(db, 'admissions', admId), {
-          id: admId,
-          userId: uid,
-          courseId: course.id,
-          courseName: course.name.slice(0, 180),
-          fullName: (applicantName || profile.name).slice(0, 120),
-          fatherName: (admissionDetails?.fatherName || profile.fatherName || '').slice(0, 120),
-          motherName: (admissionDetails?.motherName || profile.motherName || '').slice(0, 120),
-          dob: (admissionDetails?.dob || profile.dob || '').slice(0, 40),
-          gender: (admissionDetails?.gender || profile.gender || '').slice(0, 30),
-          mobile: (admissionDetails?.mobile || profile.phone || '0000000000').slice(0, 30),
-          email: (admissionDetails?.email || profile.email || auth.currentUser.email || '').slice(0, 160),
-          address: (admissionDetails?.address || profile.address || '').slice(0, 300),
-          city: (admissionDetails?.city || profile.city || '').slice(0, 80),
-          state: (admissionDetails?.state || profile.state || '').slice(0, 80),
-          pincode: (admissionDetails?.pincode || profile.pincode || '').slice(0, 20),
-          qualification: (admissionDetails?.qualification || profile.qualification || '').slice(0, 160),
-          schoolCollege: (admissionDetails?.schoolCollege || '').slice(0, 180),
-          passingYear: (admissionDetails?.passingYear || '').slice(0, 20),
-          percentage: (admissionDetails?.percentage || '').slice(0, 30),
-          photoFile: (admissionDetails?.photoFile || '').slice(0, 500),
-          idProofFile: (admissionDetails?.idProofFile || '').slice(0, 500),
-          eduCertFile: (admissionDetails?.eduCertFile || '').slice(0, 500),
-          admissionFee: course.admissionFee,
-          status: 'Submitted',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      await setDoc(doc(db, 'payments', paymentId), {
+        id: paymentId,
+        userId: uid,
+        studentName: (applicantName || profile.name || 'Student').slice(0, 120),
+        receiptNo,
+        title: `${course.shortCode} – Admission Registration Fee`.slice(0, 180),
+        amount: course.admissionFee,
+        date: todayLabel,
+        method: 'Online Admission Portal',
+        status: 'Paid',
+        createdAt: serverTimestamp(),
+      });
 
-        const enrId = `${uid}_${course.id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
-        await setDoc(doc(db, 'enrollments', enrId), {
-          id: enrId,
-          userId: uid,
-          courseId: course.id,
-          studentName: (applicantName || profile.name).slice(0, 120),
-          enrolledDate: todayLabel,
-          status: 'ongoing',
-          completedLessonIds: [],
-          totalLessons,
-          batchCode: `${course.shortCode}-2026-N1`,
-          nextClassText: 'Orientation Live • Monday, 11:00 AM',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        await setDoc(doc(db, 'payments', newPayment.id), {
-          id: newPayment.id,
-          userId: uid,
-          studentName: (applicantName || profile.name).slice(0, 120),
-          receiptNo,
-          title: newPayment.title.slice(0, 180),
-          amount: course.admissionFee,
-          date: todayLabel,
-          method: 'Online Admission Portal',
-          status: 'Paid',
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'admissions');
-      }
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'admissions');
     }
   };
 
   const toggleLessonComplete = async (courseId: string, lessonId: string) => {
-    let updatedIds: string[] = [];
-    let isDone = false;
-    let targetDocId: string | undefined;
+    if (!auth.currentUser) {
+      showToast('Please sign in to save your lesson progress.');
+      return;
+    }
+    const target = enrolledCourses.find((e) => e.courseId === courseId);
+    if (!target?.id) return;
 
-    setEnrolledCourses((prev) =>
-      prev.map((ec) => {
-        if (ec.courseId !== courseId) return ec;
-        targetDocId = ec.id;
-        const exists = ec.completedLessonIds.includes(lessonId);
-        updatedIds = exists
-          ? ec.completedLessonIds.filter((id) => id !== lessonId)
-          : [...ec.completedLessonIds, lessonId];
-        isDone = updatedIds.length >= Math.max(1, ec.totalLessons);
-        return {
-          ...ec,
-          completedLessonIds: updatedIds,
-          status: isDone ? 'completed' : 'ongoing',
-        };
-      })
-    );
+    const exists = target.completedLessonIds.includes(lessonId);
+    const updatedIds = exists
+      ? target.completedLessonIds.filter((id) => id !== lessonId)
+      : [...target.completedLessonIds, lessonId];
+    const isDone = updatedIds.length >= Math.max(1, target.totalLessons);
 
-    if (auth.currentUser && targetDocId) {
-      try {
-        await updateDoc(doc(db, 'enrollments', targetDocId), {
-          completedLessonIds: updatedIds.slice(0, 200),
-          status: isDone ? 'completed' : 'ongoing',
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        console.warn('Enrollment progress update:', err);
-      }
+    try {
+      await updateDoc(doc(db, 'enrollments', target.id), {
+        completedLessonIds: updatedIds.slice(0, 200),
+        status: isDone ? 'completed' : 'ongoing',
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('Enrollment progress update:', err);
     }
   };
 
   const toggleClassReminder = (classId: string) => {
     setRemindedClassIds((prev) => {
       const has = prev.includes(classId);
-      showToast(has ? 'Class reminder removed.' : 'Reminder set! We will notify you 15 mins before.');
+      showToast(has ? 'Class reminder removed.' : 'Reminder set for this live session.');
       return has ? prev.filter((id) => id !== classId) : [...prev, classId];
     });
   };
@@ -1156,46 +1402,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const saveExamResult = async (result: ExamResultRecord) => {
     setExamResults((prev) => [result, ...prev.filter((r) => r.testId !== result.testId)]);
-    if (auth.currentUser) {
-      const uid = auth.currentUser.uid;
-      const docId = `${uid}_${result.testId}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
-      try {
-        const ref = doc(db, 'examResults', docId);
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-          await updateDoc(ref, {
-            totalQuestions: result.totalQuestions,
-            correctAnswers: result.correctAnswers,
-            wrongAnswers: result.wrongAnswers,
-            unanswered: result.unanswered,
-            marksObtained: result.marksObtained,
-            totalMarks: result.totalMarks,
-            percentage: result.percentage,
-            passed: result.passed,
-            submittedAt: result.submittedAt,
-          });
-        } else {
-          await setDoc(ref, {
-            id: docId,
-            userId: uid,
-            studentName: profile.name.slice(0, 120),
-            testId: result.testId,
-            testTitle: result.testTitle.slice(0, 180),
-            totalQuestions: result.totalQuestions,
-            correctAnswers: result.correctAnswers,
-            wrongAnswers: result.wrongAnswers,
-            unanswered: result.unanswered,
-            marksObtained: result.marksObtained,
-            totalMarks: result.totalMarks,
-            percentage: result.percentage,
-            passed: result.passed,
-            submittedAt: result.submittedAt,
-            createdAt: serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `examResults/${docId}`);
+    if (!auth.currentUser) return;
+
+    const uid = auth.currentUser.uid;
+    const docId = `${uid}_${result.testId}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+    try {
+      const ref = doc(db, 'examResults', docId);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          totalQuestions: result.totalQuestions,
+          correctAnswers: result.correctAnswers,
+          wrongAnswers: result.wrongAnswers,
+          unanswered: result.unanswered,
+          marksObtained: result.marksObtained,
+          totalMarks: result.totalMarks,
+          percentage: result.percentage,
+          passed: result.passed,
+          submittedAt: result.submittedAt,
+        });
+      } else {
+        await setDoc(ref, {
+          id: docId,
+          userId: uid,
+          studentName: (profile.name || 'Student').slice(0, 120),
+          testId: result.testId,
+          testTitle: result.testTitle.slice(0, 180),
+          totalQuestions: result.totalQuestions,
+          correctAnswers: result.correctAnswers,
+          wrongAnswers: result.wrongAnswers,
+          unanswered: result.unanswered,
+          marksObtained: result.marksObtained,
+          totalMarks: result.totalMarks,
+          percentage: result.percentage,
+          passed: result.passed,
+          submittedAt: result.submittedAt,
+          createdAt: serverTimestamp(),
+        });
       }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `examResults/${docId}`);
     }
   };
 
@@ -1204,7 +1450,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     participantName: string,
     category: string,
     phone?: string
-  ): Promise<EventRegistrationRecord> => {
+  ): Promise<EventRegistrationRecord | null> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to register for events.');
+      navigate('login');
+      return null;
+    }
     const existing = registeredEvents.find((r) => r.eventId === eventId);
     if (existing) return existing;
     const todayLabel = new Date().toLocaleDateString('en-IN', {
@@ -1221,31 +1472,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       category: category.slice(0, 100),
       registeredAt: todayLabel,
     };
-    setRegisteredEvents((prev) => [rec, ...prev]);
 
-    if (auth.currentUser && rec.id) {
-      try {
-        await setDoc(doc(db, 'eventRegistrations', rec.id), {
-          id: rec.id,
-          userId: auth.currentUser.uid,
-          eventId,
-          passId: rec.passId,
-          participantName: rec.participantName,
-          phone: rec.phone || '',
-          category: rec.category,
-          registeredAt: todayLabel,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `eventRegistrations/${rec.id}`);
-      }
+    try {
+      await setDoc(doc(db, 'eventRegistrations', rec.id!), {
+        id: rec.id,
+        userId: auth.currentUser.uid,
+        eventId,
+        passId: rec.passId,
+        participantName: rec.participantName,
+        phone: rec.phone || '',
+        category: rec.category,
+        registeredAt: todayLabel,
+        createdAt: serverTimestamp(),
+      });
+      return rec;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `eventRegistrations/${rec.id}`);
     }
-    return rec;
   };
 
   const createTicket = async (
     ticketData: Omit<SupportTicket, 'id' | 'status' | 'createdAt'>
-  ): Promise<SupportTicket> => {
+  ): Promise<SupportTicket | null> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to submit a support ticket.');
+      navigate('login');
+      return null;
+    }
     const todayLabel = new Date().toLocaleDateString('en-IN', {
       day: '2-digit',
       month: 'short',
@@ -1259,32 +1512,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: todayLabel,
       reply: 'Your ticket has been received by IFDA Student Support.',
     };
-    setTickets((prev) => [newTicket, ...prev]);
 
-    if (auth.currentUser) {
-      try {
-        await setDoc(doc(db, 'tickets', id), {
-          id,
-          userId: auth.currentUser.uid,
-          studentName: profile.name.slice(0, 120),
-          studentEmail: (auth.currentUser.email || profile.email || '').slice(0, 160),
-          subject: ticketData.subject.slice(0, 180),
-          category: ticketData.category,
-          description: ticketData.description.slice(0, 2000),
-          status: 'Open',
-          reply: 'Your ticket has been received by IFDA Student Support.',
-          attachmentName: (ticketData.attachmentName || '').slice(0, 300),
-          createdAtLabel: todayLabel,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `tickets/${id}`);
-      }
+    try {
+      await setDoc(doc(db, 'tickets', id), {
+        id,
+        userId: auth.currentUser.uid,
+        studentName: (profile.name || 'Student').slice(0, 120),
+        studentEmail: (auth.currentUser.email || profile.email || '').slice(0, 160),
+        subject: ticketData.subject.slice(0, 180),
+        category: ticketData.category,
+        description: ticketData.description.slice(0, 2000),
+        status: 'Open',
+        reply: 'Your ticket has been received by IFDA Student Support.',
+        attachmentName: (ticketData.attachmentName || '').slice(0, 300),
+        createdAtLabel: todayLabel,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      showToast(`Support ticket ${id} submitted.`);
+      return newTicket;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `tickets/${id}`);
     }
-
-    showToast(`Support ticket ${id} submitted.`);
-    return newTicket;
   };
 
   const markNotificationRead = async (id: string) => {
@@ -1304,37 +1553,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('All notifications marked as read.');
   };
 
-  const addPortfolioWork = async (work: Omit<PortfolioWork, 'id' | 'createdAt'>) => {
+  const addPortfolioWork = async (
+    work: Omit<PortfolioWork, 'id' | 'createdAt'>
+  ): Promise<boolean> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to add work to your portfolio.');
+      navigate('login');
+      return false;
+    }
     const id = makeSafeDocId('port');
     const createdAtLabel = new Date().toLocaleDateString('en-IN', {
       month: 'short',
       year: 'numeric',
     });
-    const full: PortfolioWork = {
-      ...work,
-      id,
-      createdAt: createdAtLabel,
-    };
-    setPortfolio((prev) => [full, ...prev]);
 
-    if (auth.currentUser) {
-      try {
-        await setDoc(doc(db, 'portfolio', id), {
-          id,
-          userId: auth.currentUser.uid,
-          title: work.title.slice(0, 160),
-          category: work.category.slice(0, 80),
-          season: work.season.slice(0, 80),
-          fabricNote: work.fabricNote.slice(0, 500),
-          image: work.image.slice(0, 600),
-          createdAtLabel,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `portfolio/${id}`);
-      }
+    try {
+      await setDoc(doc(db, 'portfolio', id), {
+        id,
+        userId: auth.currentUser.uid,
+        title: work.title.slice(0, 160),
+        category: work.category.slice(0, 80),
+        season: work.season.slice(0, 80),
+        fabricNote: work.fabricNote.slice(0, 500),
+        image: work.image.slice(0, 600),
+        createdAtLabel,
+        createdAt: serverTimestamp(),
+      });
+      showToast('Design piece added to your Fashion Portfolio!');
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `portfolio/${id}`);
     }
-    showToast('Design piece added to your Fashion Portfolio!');
   };
 
   const updateSettings = (partial: Partial<AppSettings>) => {
@@ -1342,81 +1591,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // =========================================================================
-  // ADMIN PANEL FIRESTORE CRUD ACTIONS
+  // ADMIN PANEL FIRESTORE CRUD ACTIONS (LIVE SYNC TO USER PANEL)
   // =========================================================================
-  const seedStarterCatalogToFirestore = async () => {
-    if (adminRole === 'none') return;
-    try {
-      const batch = writeBatch(db);
-      STARTER_COURSES.forEach((c) => {
-        batch.set(doc(db, 'courses', c.id), {
-          ...c,
-          isPublished: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      STARTER_LIVE_CLASSES.forEach((lc) => {
-        batch.set(doc(db, 'liveClasses', lc.id), {
-          ...lc,
-          deliveryMode: lc.status === 'live' ? 'webrtc' : lc.status === 'recorded' ? 'recording' : 'zoom',
-          zoomLink: '',
-          recordingUrl: '',
-          webrtcRoomId: `room-${lc.id}`,
-          isPublished: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      STARTER_STUDY_MATERIALS.forEach((m) => {
-        batch.set(doc(db, 'studyMaterials', m.id), {
-          id: m.id,
-          title: m.title,
-          category: m.category,
-          fileType: m.fileType,
-          pages: m.pages,
-          fileSize: m.fileSize,
-          fileName: m.fileName,
-          pdfUrl: '',
-          updatedAtLabel: m.updatedAt,
-          author: m.author,
-          previewSections: m.previewSections,
-          isPublished: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      STARTER_ONLINE_TESTS.forEach((t) => {
-        batch.set(doc(db, 'onlineTests', t.id), {
-          ...t,
-          scheduledDate: t.scheduledDate || '',
-          isPublished: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      STARTER_EVENTS.forEach((ev) => {
-        batch.set(doc(db, 'events', ev.id), {
-          ...ev,
-          featuredOnHome: Boolean(ev.featuredOnHome),
-          isPublished: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      batch.set(doc(db, 'instituteConfig', 'settings'), {
-        ...instituteConfig,
-        id: 'settings',
-        isPublic: true,
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      showToast('All IFDA starter courses, classes, PDFs, tests & events synced to Firebase!');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'catalog-seed');
-    }
-  };
-
   const createCoAdmin = async (
     name: string,
     password: string,
@@ -1504,7 +1680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       feesFormatted: course.feesFormatted.slice(0, 40),
       admissionFee: Number(course.admissionFee) || 0,
       rating: Number(course.rating) || 4.8,
-      studentsCount: Number(course.studentsCount) || 100,
+      studentsCount: Number(course.studentsCount) || 0,
       mode: course.mode || 'Online / Offline / Hybrid',
       certificateType: (course.certificateType || 'Verified IFDA Certificate').slice(0, 120),
       image: (course.image || '').slice(0, 600),
@@ -1523,7 +1699,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Course "${course.shortCode}" saved to Firebase.`);
+      showToast(`Course "${course.shortCode}" published to User Panel!`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `courses/${id}`);
     }
@@ -1568,7 +1744,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Live Class "${cls.title}" saved.`);
+      showToast(`Live Class "${cls.title}" published.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `liveClasses/${id}`);
     }
@@ -1612,7 +1788,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Study material "${mat.title}" saved.`);
+      showToast(`Study material "${mat.title}" published.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `studyMaterials/${id}`);
     }
@@ -1650,7 +1826,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Online Test "${test.title}" saved.`);
+      showToast(`Online Test "${test.title}" published.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `onlineTests/${id}`);
     }
@@ -1695,7 +1871,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Event "${ev.name}" saved.`);
+      showToast(`Event "${ev.name}" published.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `events/${id}`);
     }
@@ -1830,14 +2006,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         firebaseUser,
         authReady,
         isLoggedIn: Boolean(firebaseUser),
+        loginWithEmail,
+        registerWithEmail,
+        resetPasswordByEmail,
         signInWithGoogle,
-        loginDemo,
-        registerDemo,
-        logoutDemo,
+        logout,
 
         adminRole,
         adminSession,
-        loginAsMainAdmin,
+        loginMainAdminWithPassword,
+        loginAsMainAdminWithGoogle,
         loginAsCoAdmin,
         exitAdminPanel,
         logoutAdminSession,
@@ -1848,7 +2026,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         onlineTests,
         events,
         instituteConfig,
-        catalogFromFirestore,
+        catalogLoaded,
 
         profile,
         updateProfile,
@@ -1884,7 +2062,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         allCertificates,
         allEventRegistrations,
 
-        seedStarterCatalogToFirestore,
         createCoAdmin,
         toggleCoAdminActive,
         resetCoAdminPassword,
