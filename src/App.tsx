@@ -1,7 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import {
-  AndroidStatusBar,
   BottomNavBar,
   MainHeader,
   NavigationDrawer,
@@ -125,7 +124,7 @@ const AppRouter: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen w-full transition-all duration-300 ${
+      className={`min-h-[100dvh] w-full transition-all duration-300 ${
         settings.mobileFrameMode
           ? 'bg-[#ECE5EA] lg:py-6 lg:px-4 flex justify-center items-start'
           : 'bg-[#F6F1F4]'
@@ -134,14 +133,11 @@ const AppRouter: React.FC = () => {
       <div
         className={`w-full bg-white flex flex-col relative transition-all duration-300 ${
           settings.mobileFrameMode
-            ? 'max-w-[396px] min-h-screen lg:min-h-[844px] lg:rounded-[34px] lg:shadow-[0_24px_60px_rgba(24,24,24,0.22)] lg:border-[8px] lg:border-[#181818] overflow-x-clip'
-            : 'max-w-5xl mx-auto min-h-screen shadow-[0_0_40px_rgba(165,0,80,0.06)]'
+            ? 'max-w-[396px] min-h-[100dvh] lg:min-h-[844px] lg:rounded-[34px] lg:shadow-[0_24px_60px_rgba(24,24,24,0.22)] lg:border-[8px] lg:border-[#181818] overflow-x-clip'
+            : 'max-w-5xl mx-auto min-h-[100dvh] shadow-[0_0_40px_rgba(165,0,80,0.06)]'
         }`}
       >
-        {/* Section 1: Mobile Status Bar */}
-        <AndroidStatusBar />
-
-        {/* Section 2: Sticky Main Header on Top-Level Tab Screens */}
+        {/* Sticky Main Header on Top-Level Tab Screens */}
         {showMainHeader && <MainHeader />}
 
         {/* Active Screen Content */}

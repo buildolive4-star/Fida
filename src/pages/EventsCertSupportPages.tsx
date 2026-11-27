@@ -147,7 +147,7 @@ export const EventDetailsPage: React.FC = () => {
   const reg = registeredEvents.find((r) => r.eventId === event.id);
 
   return (
-    <div className="min-h-full bg-[#FAF7F9] pb-24">
+    <div className="flex-1 flex flex-col bg-[#FAF7F9]">
       <SubPageHeader
         title="Event Details"
         rightAction={
@@ -179,7 +179,7 @@ export const EventDetailsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="px-4 py-5 space-y-5">
+      <div className="flex-1 px-4 py-5 space-y-5">
         {/* Details Grid */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-3 text-sm">
           <div className="flex items-start gap-3">
@@ -238,27 +238,27 @@ export const EventDetailsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom Sticky Register CTA */}
+      {/* Bottom Sticky Register CTA - sits flush above BottomNavBar */}
       {event.status === 'upcoming' && (
-        <div className="sticky bottom-[62px] z-20 bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-4 py-3 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] text-[#666]">Student Entry</p>
-            <p className="text-sm font-bold text-[#A50050]">
+        <div className="sticky bottom-[62px] mt-auto z-20 bg-white/95 backdrop-blur-md border-t border-black/[0.08] shadow-[0_-4px_14px_rgba(0,0,0,0.05)] px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#666] leading-tight">Student Entry</p>
+            <p className="text-sm font-bold text-[#A50050] truncate mt-0.5">
               {event.fee > 0 ? `₹${event.fee} (Waived for IFDA)` : 'Complimentary'}
             </p>
           </div>
           {reg ? (
-            <div className="px-5 py-3 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-semibold">
-              Pass Confirmed: {reg.passId}
+            <div className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold whitespace-nowrap shrink-0">
+              Confirmed: {reg.passId}
             </div>
           ) : (
             <button
               type="button"
               onClick={() => navigate('event-registration', { eventId: event.id })}
-              className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md flex items-center gap-1.5"
+              className="px-5 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs sm:text-sm font-semibold shadow-md flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
             >
               <span>Register Now</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           )}
         </div>

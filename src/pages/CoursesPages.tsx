@@ -166,7 +166,7 @@ export const CourseDetailsPage: React.FC = () => {
   const [openModuleId, setOpenModuleId] = useState<string>(course.modules[0]?.id || '');
 
   return (
-    <div className="min-h-full bg-[#FAF7F9] pb-24">
+    <div className="flex-1 flex flex-col bg-[#FAF7F9]">
       <SubPageHeader
         title={course.shortCode + ' Course Details'}
         rightAction={
@@ -193,7 +193,7 @@ export const CourseDetailsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="px-4 py-5 space-y-5">
+      <div className="flex-1 px-4 py-5 space-y-5">
         {/* Key Course Information Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="bg-white rounded-xl p-3 border border-black/[0.06]">
@@ -320,30 +320,32 @@ export const CourseDetailsPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Bottom Sticky CTA */}
-      <div className="sticky bottom-[62px] z-20 bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-4 py-3 flex items-center justify-between gap-4">
-        <div className="tabular-nums">
-          <p className="text-[11px] text-[#666]">Course Fee ({course.duration})</p>
-          <p className="text-base font-extrabold text-[#A50050]">{course.feesFormatted}</p>
+      {/* Bottom Sticky CTA - sits flush above BottomNavBar with zero gap */}
+      <div className="sticky bottom-[62px] mt-auto z-20 bg-white/95 backdrop-blur-md border-t border-black/[0.08] shadow-[0_-4px_14px_rgba(0,0,0,0.05)] px-4 py-3 flex items-center justify-between gap-3">
+        <div className="tabular-nums shrink-0">
+          <p className="text-[11px] text-[#666] leading-tight">Course Fee ({course.duration})</p>
+          <p className="text-base font-extrabold text-[#A50050] leading-tight mt-0.5">
+            {course.feesFormatted}
+          </p>
         </div>
 
         {isEnrolled ? (
           <button
             type="button"
             onClick={() => navigate('course-learning', { courseId: course.id })}
-            className="flex-1 max-w-[230px] py-3 px-5 rounded-xl bg-[#181818] hover:bg-black text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition"
+            className="px-5 py-3 rounded-xl bg-[#181818] hover:bg-black text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
           >
-            <span>Go to My Classroom</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Go to Classroom</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         ) : (
           <button
             type="button"
             onClick={() => navigate('admission-form', { courseId: course.id })}
-            className="flex-1 max-w-[230px] py-3 px-5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md shadow-[#A50050]/25 flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+            className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs sm:text-sm font-semibold shadow-md shadow-[#A50050]/25 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
           >
             <span>Enroll Now</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         )}
       </div>
