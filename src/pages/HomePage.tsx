@@ -1,0 +1,298 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  ClipboardCheck,
+  GraduationCap,
+  Headphones,
+  MapPin,
+  Play,
+  Trophy,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { COURSES, EVENTS, HERO_SLIDES } from '../data/mockData';
+import { useApp } from '../context/AppContext';
+import { SafeImage } from '../components/AppChrome';
+import { ScreenId } from '../types/app';
+
+export const HomePage: React.FC = () => {
+  const { navigate } = useApp();
+  const [slideIndex, setSlideIndex] = useState(0);
+
+  // Automatic 3-second infinite loop carousel across the 3 hero slides
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeSlide = HERO_SLIDES[slideIndex];
+  const homeCourses = COURSES.filter((c) => c.featuredOnHome).slice(0, 6);
+  const featuredEvent = EVENTS.find((e) => e.featuredOnHome) || EVENTS[0];
+
+  const quickFeatures: {
+    label: string;
+    screen: ScreenId;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      label: 'Live Classes',
+      screen: 'live-classes',
+      icon: <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-[#A50050] text-[#A50050]" />,
+    },
+    {
+      label: 'Study Materials',
+      screen: 'study-materials',
+      icon: <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Online Tests',
+      screen: 'online-tests',
+      icon: <ClipboardCheck className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Certificates',
+      screen: 'certificates',
+      icon: <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Expert Support',
+      screen: 'support',
+      icon: <Headphones className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+  ];
+
+  return (
+    <div className="bg-white pb-6">
+      {/* SECTION 3: ADMISSION HERO BANNER (3-SECOND INFINITE AUTO-SLIDER) */}
+      <section className="relative overflow-hidden rounded-b-[26px] bg-[#FCEEF5] shadow-[0_6px_22px_rgba(165,0,80,0.09)]">
+        <div className="relative min-h-[218px] sm:min-h-[290px] md:min-h-[340px] w-full flex items-center">
+          {/* Background Rotating Fashion Studio Photography */}
+          <AnimatePresence mode="sync">
+            <motion.div
+              key={activeSlide.id}
+              initial={{ opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.65, ease: 'easeOut' }}
+              className="absolute inset-0"
+            >
+              <SafeImage
+                src={activeSlide.image}
+                alt={activeSlide.headingPrefix}
+                className="w-full h-full object-cover object-right"
+              />
+              {/* Soft blush-white left scrim ensuring sharp contrast while designer & mannequin shine on right */}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#FFF7FB] via-[#FFF4F9]/92 via-[46%] to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#A50050]/10 via-transparent to-transparent" />
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Left Content Overlay */}
+          <div className="relative z-10 w-[63%] sm:w-[56%] pl-4 pr-2 sm:pl-8 py-5 sm:py-8">
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#A50050] text-white text-[9.5px] sm:text-xs font-semibold tracking-wide shadow-sm mb-2.5">
+              {activeSlide.badge}
+            </div>
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeSlide.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.3 }}
+              >
+                <h1 className="text-[16px] sm:text-[26px] md:text-[32px] font-bold text-[#181818] leading-[1.18] tracking-tight text-balance">
+                  {activeSlide.headingPrefix}{' '}
+                  <span className="block text-[26px] sm:text-[40px] md:text-[48px] font-extrabold text-[#A50050] leading-[1.04] mt-0.5 tracking-tight">
+                    {activeSlide.headingBrand}
+                  </span>
+                </h1>
+
+                <p className="text-[11px] sm:text-sm md:text-[15px] text-[#3E353A] font-medium mt-1.5 sm:mt-2.5 max-w-[260px] sm:max-w-sm leading-snug">
+                  {activeSlide.subheading}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={() => navigate(activeSlide.targetScreen)}
+              className="mt-3 sm:mt-5 inline-flex items-center gap-1.5 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[11.5px] sm:text-sm font-semibold shadow-md shadow-[#A50050]/25 active:scale-[0.97] transition whitespace-nowrap"
+            >
+              <span>{activeSlide.ctaLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+          </div>
+
+          {/* Carousel Dots Indicator */}
+          <div
+            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/80 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm"
+            aria-label="Hero banner slide controls"
+          >
+            {HERO_SLIDES.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-label={`Show banner slide ${idx + 1}`}
+                onClick={() => setSlideIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  idx === slideIndex ? 'w-5 bg-[#A50050]' : 'w-1.5 bg-[#A50050]/30 hover:bg-[#A50050]/60'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: OUR COURSES (EXACT 3-COLUMN GRID OF 6 COURSES) */}
+      <section className="px-3 sm:px-5 pt-5 pb-4">
+        <div className="flex items-center justify-between gap-2 mb-3.5">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050] shrink-0" />
+            <h2 className="text-[16px] sm:text-xl font-bold text-[#A50050] tracking-tight">
+              Our Courses
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('all-courses')}
+            className="inline-flex items-center gap-1 text-[11.5px] sm:text-sm font-semibold text-[#A50050] hover:underline whitespace-nowrap shrink-0 py-1"
+          >
+            <span>View All Courses</span>
+            <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
+        </div>
+
+        {/* Strict 3-Column Course Grid */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          {homeCourses.map((course) => (
+            <article
+              key={course.id}
+              onClick={() => navigate('course-details', { courseId: course.id })}
+              className="group cursor-pointer bg-white rounded-xl sm:rounded-2xl border border-[#A50050]/10 shadow-[0_3px_12px_rgba(24,24,24,0.06)] hover:shadow-[0_8px_20px_rgba(165,0,80,0.12)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col overflow-hidden"
+            >
+              {/* Top Course Image (~100px mobile, taller desktop) */}
+              <div className="relative h-[86px] sm:h-[136px] md:h-[160px] w-full overflow-hidden bg-[#F9E4EF]">
+                <SafeImage
+                  src={course.image}
+                  alt={course.name}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+
+              {/* Card Body */}
+              <div className="p-1.5 sm:p-3 flex-1 flex flex-col justify-between text-center">
+                <h3 className="text-[10px] sm:text-[13px] md:text-sm font-semibold text-[#181818] leading-[1.25] line-clamp-2 min-h-[26px] sm:min-h-[36px] flex items-center justify-center">
+                  {course.homeDisplayName}
+                </h3>
+
+                {/* Duration & Fees in one row */}
+                <div className="mt-1.5 mb-2 pt-1.5 border-t border-black/[0.06] flex items-center justify-between gap-1 text-[8.5px] sm:text-[11.5px] tabular-nums">
+                  <span className="text-[#5A5A5A] font-medium truncate">{course.duration}</span>
+                  <span className="text-[#A50050] font-bold whitespace-nowrap">
+                    {course.feesFormatted}
+                  </span>
+                </div>
+
+                {/* Bottom Magenta Enroll Now Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('course-details', { courseId: course.id });
+                  }}
+                  className="w-full py-1.5 sm:py-2 px-1.5 sm:px-3 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[9px] sm:text-xs font-semibold flex items-center justify-center gap-0.5 sm:gap-1 active:scale-95 transition whitespace-nowrap"
+                >
+                  <span>Enroll Now</span>
+                  <ArrowRight className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* SECTION 5: QUICK ACCESS FEATURES STRIP (#F9E4EF WITH MAGENTA VERTICAL DIVIDERS) */}
+      <section className="px-3 sm:px-5 py-2">
+        <div className="bg-[#F9E4EF] rounded-2xl border border-[#A50050]/15 px-1 py-3 sm:py-4">
+          <div className="grid grid-cols-5 divide-x divide-[#A50050]/25">
+            {quickFeatures.map((feat) => (
+              <button
+                key={feat.label}
+                type="button"
+                onClick={() => navigate(feat.screen)}
+                className="flex flex-col items-center justify-center gap-1.5 px-1 py-1 min-h-[60px] hover:bg-white/45 rounded-lg transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A50050]"
+              >
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/85 flex items-center justify-center shadow-xs">
+                  {feat.icon}
+                </div>
+                <span className="text-[9px] sm:text-xs font-semibold text-[#181818] leading-tight text-center">
+                  {feat.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 6: UPCOMING EVENT BANNER (BLACK & GOLD FASHION RUNWAY) */}
+      <section className="px-3 sm:px-5 pt-3">
+        <div
+          onClick={() => navigate('event-details', { eventId: featuredEvent.id })}
+          className="relative cursor-pointer group overflow-hidden rounded-2xl bg-[#0A0809] border border-[#D4A017]/35 shadow-[0_8px_24px_rgba(0,0,0,0.22)] min-h-[168px] sm:min-h-[225px] flex items-center"
+        >
+          {/* Runway Photo Positioned Right */}
+          <SafeImage
+            src={featuredEvent.banner}
+            alt={featuredEvent.name}
+            className="absolute inset-0 w-full h-full object-cover object-right group-hover:scale-[1.03] transition-transform duration-500"
+          />
+
+          {/* Solid velvet black scrim across left half to cleanly showcase golden text without image clash */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#090708] via-[#090708]/95 via-[48%] to-black/15" />
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-[#D4A017] via-[#F7D774] to-[#A50050]" />
+
+          {/* Left Event Details */}
+          <div className="relative z-10 p-4 sm:p-7 max-w-[62%] sm:max-w-[56%]">
+            <p className="text-[10.5px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#D4A017]">
+              Upcoming Event
+            </p>
+            <h2 className="font-serif text-[21px] sm:text-[32px] font-bold text-white leading-tight mt-0.5 tracking-wide">
+              {featuredEvent.name}
+            </h2>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-sm text-white/90 font-medium">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-[#D4A017]" />
+                {featuredEvent.date}
+              </span>
+              <span className="text-[#D4A017]/60" aria-hidden="true">
+                •
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-[#D4A017]" />
+                {featuredEvent.location}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate('event-details', { eventId: featuredEvent.id });
+              }}
+              className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#D4A017] to-[#E6B83A] hover:from-[#C19112] hover:to-[#D4A017] text-[#141008] text-xs sm:text-sm font-bold shadow-md active:scale-95 transition whitespace-nowrap"
+            >
+              <span>View Event</span>
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};

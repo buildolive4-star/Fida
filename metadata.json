@@ -1,0 +1,8 @@
+{
+  "name": "IFDA – Institute of Fashion Design & Art",
+  "description": "Mobile-first Student App Prototype for IFDA – Institute of Fashion Design & Art featuring courses, admissions, live classes, study materials, online exams, events, certificates, and student profile management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
