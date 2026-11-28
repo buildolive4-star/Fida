@@ -8,6 +8,7 @@ import {
   Headphones,
   MapPin,
   Play,
+  ShoppingBag,
   Trophy,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -17,18 +18,25 @@ import { SafeImage } from '../components/AppChrome';
 import { ScreenId } from '../types/app';
 
 export const HomePage: React.FC = () => {
-  const { navigate, courses, events } = useApp();
+  const { navigate, courses, events, instituteConfig } = useApp();
   const [slideIndex, setSlideIndex] = useState(0);
 
-  // Automatic 3-second infinite loop carousel across the 3 hero slides
+  const slides =
+    instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0
+      ? instituteConfig.heroSlides
+      : HERO_SLIDES;
+
+  // Automatic 3-second infinite loop carousel across live slides
   useEffect(() => {
+    if (slides.length <= 1) return;
     const timer = window.setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+      setSlideIndex((prev) => (prev + 1) % slides.length);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [slides.length]);
 
-  const activeSlide = HERO_SLIDES[slideIndex];
+  const safeIndex = slides.length > 0 ? slideIndex % slides.length : 0;
+  const activeSlide = slides[safeIndex] || HERO_SLIDES[0];
   const featuredList = courses.filter((c) => c.featuredOnHome);
   const homeCourses = (featuredList.length > 0 ? featuredList : courses).slice(0, 6);
   const featuredEvent = events.find((e) => e.featuredOnHome) || events[0];
@@ -52,6 +60,11 @@ export const HomePage: React.FC = () => {
       label: 'Online Tests',
       screen: 'online-tests',
       icon: <ClipboardCheck className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'IFDA Shop',
+      screen: 'shop',
+      icon: <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
     },
     {
       label: 'Certificates',
@@ -133,14 +146,14 @@ export const HomePage: React.FC = () => {
             className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/80 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm"
             aria-label="Hero banner slide controls"
           >
-            {HERO_SLIDES.map((s, idx) => (
+            {slides.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
                 aria-label={`Show banner slide ${idx + 1}`}
                 onClick={() => setSlideIndex(idx)}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === slideIndex ? 'w-5 bg-[#A50050]' : 'w-1.5 bg-[#A50050]/30 hover:bg-[#A50050]/60'
+                  idx === safeIndex ? 'w-5 bg-[#A50050]' : 'w-1.5 bg-[#A50050]/30 hover:bg-[#A50050]/60'
                 }`}
               />
             ))}
@@ -227,21 +240,21 @@ export const HomePage: React.FC = () => {
         )}
       </section>
 
-      {/* SECTION 5: QUICK ACCESS FEATURES STRIP (#F9E4EF WITH MAGENTA VERTICAL DIVIDERS) */}
+      {/* SECTION 5: QUICK ACCESS FEATURES STRIP (#F9E4EF) */}
       <section className="px-3 sm:px-5 py-2">
-        <div className="bg-[#F9E4EF] rounded-2xl border border-[#A50050]/15 px-1 py-3 sm:py-4">
-          <div className="grid grid-cols-5 divide-x divide-[#A50050]/25">
+        <div className="bg-[#F9E4EF] rounded-2xl border border-[#A50050]/15 p-2 sm:p-3">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
             {quickFeatures.map((feat) => (
               <button
                 key={feat.label}
                 type="button"
                 onClick={() => navigate(feat.screen)}
-                className="flex flex-col items-center justify-center gap-1.5 px-1 py-1 min-h-[60px] hover:bg-white/45 rounded-lg transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A50050]"
+                className="flex flex-col items-center justify-center gap-1.5 px-1.5 py-2 min-h-[64px] hover:bg-white/55 rounded-xl transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A50050]"
               >
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/85 flex items-center justify-center shadow-xs">
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/90 flex items-center justify-center shadow-xs">
                   {feat.icon}
                 </div>
-                <span className="text-[9px] sm:text-xs font-semibold text-[#181818] leading-tight text-center">
+                <span className="text-[10px] sm:text-xs font-semibold text-[#181818] leading-tight text-center">
                   {feat.label}
                 </span>
               </button>

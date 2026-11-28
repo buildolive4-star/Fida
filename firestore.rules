@@ -138,12 +138,26 @@ service cloud.firestore {
 
     function isValidInstituteConfig(data, configId) {
       return data.keys().hasAll(['id', 'isPublic', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'cloudinaryCloudName', 'cloudinaryUploadPreset', 'institutePhone', 'instituteEmail', 'isPublic', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'cloudinaryCloudName', 'cloudinaryUploadPreset',
+          'institutePhone', 'instituteWhatsApp', 'instituteEmail',
+          'supportHours', 'instituteAddress', 'directorName',
+          'upiId', 'paymentQrUrl', 'paymentNote', 'heroSlides',
+          'isPublic', 'updatedAt'
+        ])
         && data.id == configId
         && isOptionalString(data, 'cloudinaryCloudName', 120)
         && isOptionalString(data, 'cloudinaryUploadPreset', 120)
         && isOptionalString(data, 'institutePhone', 40)
+        && isOptionalString(data, 'instituteWhatsApp', 40)
         && isOptionalString(data, 'instituteEmail', 160)
+        && isOptionalString(data, 'supportHours', 120)
+        && isOptionalString(data, 'instituteAddress', 300)
+        && isOptionalString(data, 'directorName', 120)
+        && isOptionalString(data, 'upiId', 120)
+        && isOptionalString(data, 'paymentQrUrl', 600)
+        && isOptionalString(data, 'paymentNote', 400)
+        && (!('heroSlides' in data) || isBoundedList(data.heroSlides, 10))
         && data.isPublic is bool
         && data.updatedAt is timestamp;
     }
@@ -152,7 +166,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'shortCode', 'name', 'homeDisplayName', 'category', 'duration', 'fees', 'feesFormatted', 'admissionFee', 'isPublished', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'shortCode', 'name', 'homeDisplayName', 'category', 'duration',
-          'fees', 'feesFormatted', 'admissionFee', 'rating', 'studentsCount',
+          'fees', 'feesFormatted', 'admissionFee', 'installmentsCount', 'rating', 'studentsCount',
           'mode', 'certificateType', 'image', 'featuredOnHome', 'description',
           'highlights', 'faculty', 'modules', 'isPublished', 'createdAt', 'updatedAt'
         ])
@@ -165,6 +179,7 @@ service cloud.firestore {
         && data.fees is number && data.fees >= 0
         && isNonEmptyString(data.feesFormatted, 40)
         && data.admissionFee is number && data.admissionFee >= 0
+        && isOptionalNumber(data, 'installmentsCount')
         && isOptionalNumber(data, 'rating')
         && isOptionalNumber(data, 'studentsCount')
         && isOptionalString(data, 'mode', 60)
@@ -286,7 +301,9 @@ service cloud.firestore {
           'id', 'userId', 'courseId', 'courseName', 'fullName', 'fatherName', 'motherName',
           'dob', 'gender', 'mobile', 'email', 'address', 'city', 'state', 'pincode',
           'qualification', 'schoolCollege', 'passingYear', 'percentage',
-          'photoFile', 'idProofFile', 'eduCertFile', 'admissionFee', 'status',
+          'photoFile', 'idProofFile', 'eduCertFile', 'admissionFee',
+          'paymentPlan', 'installmentsTotal', 'amountPaidNow', 'paymentMethod',
+          'utrNumber', 'paymentScreenshotUrl', 'status',
           'createdAt', 'updatedAt'
         ])
         && data.id == admissionId
@@ -312,6 +329,12 @@ service cloud.firestore {
         && isOptionalString(data, 'idProofFile', 500)
         && isOptionalString(data, 'eduCertFile', 500)
         && isOptionalNumber(data, 'admissionFee')
+        && (!('paymentPlan' in data) || data.paymentPlan in ['full', 'installment'])
+        && isOptionalNumber(data, 'installmentsTotal')
+        && isOptionalNumber(data, 'amountPaidNow')
+        && isOptionalString(data, 'paymentMethod', 80)
+        && isOptionalString(data, 'utrNumber', 100)
+        && isOptionalString(data, 'paymentScreenshotUrl', 600)
         && data.status in ['Submitted', 'Approved', 'Rejected']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -434,16 +457,25 @@ service cloud.firestore {
 
     function isValidPayment(data, paymentId) {
       return data.keys().hasAll(['id', 'userId', 'receiptNo', 'title', 'amount', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'userId', 'studentName', 'receiptNo', 'title', 'amount', 'date', 'method', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'studentName', 'courseId', 'receiptNo', 'title',
+          'amount', 'date', 'method', 'status', 'installmentNumber',
+          'installmentsTotal', 'utrNumber', 'paymentScreenshotUrl', 'createdAt'
+        ])
         && data.id == paymentId
         && isNonEmptyString(data.userId, 128)
         && isOptionalString(data, 'studentName', 120)
+        && isOptionalString(data, 'courseId', 128)
         && isNonEmptyString(data.receiptNo, 80)
         && isNonEmptyString(data.title, 180)
         && data.amount is number && data.amount >= 0
         && isOptionalString(data, 'date', 60)
         && isOptionalString(data, 'method', 80)
         && data.status in ['Paid', 'Pending']
+        && isOptionalNumber(data, 'installmentNumber')
+        && isOptionalNumber(data, 'installmentsTotal')
+        && isOptionalString(data, 'utrNumber', 100)
+        && isOptionalString(data, 'paymentScreenshotUrl', 600)
         && data.createdAt is timestamp;
     }
 
@@ -509,6 +541,56 @@ service cloud.firestore {
         && data.senderRole in ['admin', 'student']
         && isNonEmptyString(data.text, 500)
         && data.createdAt is timestamp;
+    }
+
+    function isValidShopProduct(data, productId) {
+      return data.keys().hasAll(['id', 'name', 'category', 'price', 'inStock', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'price', 'mrp', 'description',
+          'image', 'inStock', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id == productId
+        && isNonEmptyString(data.name, 180)
+        && isNonEmptyString(data.category, 60)
+        && data.price is number && data.price >= 0
+        && isOptionalNumber(data, 'mrp')
+        && isOptionalString(data, 'description', 1500)
+        && isOptionalString(data, 'image', 600)
+        && data.inStock is bool
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopOrder(data, orderId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'studentName', 'productId', 'productName',
+        'quantity', 'totalAmount', 'shippingAddress', 'phone',
+        'paymentMethod', 'status', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'studentName', 'productId', 'productName', 'productImage',
+          'quantity', 'totalAmount', 'shippingAddress', 'phone', 'paymentMethod',
+          'utrNumber', 'paymentScreenshotUrl', 'status', 'orderedAtLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == orderId
+        && isNonEmptyString(data.userId, 128)
+        && isNonEmptyString(data.studentName, 120)
+        && isNonEmptyString(data.productId, 128)
+        && isNonEmptyString(data.productName, 180)
+        && isOptionalString(data, 'productImage', 600)
+        && data.quantity is number && data.quantity >= 1
+        && data.totalAmount is number && data.totalAmount >= 0
+        && isNonEmptyString(data.shippingAddress, 400)
+        && isNonEmptyString(data.phone, 30)
+        && data.paymentMethod in ['UPI', 'Cash on Delivery']
+        && isOptionalString(data, 'utrNumber', 100)
+        && isOptionalString(data, 'paymentScreenshotUrl', 600)
+        && data.status in ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']
+        && isOptionalString(data, 'orderedAtLabel', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // =========================================================================
@@ -842,12 +924,22 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(paymentId)
         && isValidPayment(incoming(), paymentId)
-        && (isAnyAdmin() || incoming().userId == request.auth.uid)
+        && (isAnyAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'Pending'))
         && incoming().createdAt == request.time;
-      allow update: if isAnyAdmin()
+      allow update: if isVerifiedUser()
         && isValidId(paymentId)
         && isValidPayment(incoming(), paymentId)
-        && incoming().createdAt == existing().createdAt;
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAnyAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'Pending'
+            && incoming().userId == existing().userId
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['utrNumber', 'paymentScreenshotUrl', 'method', 'date'])
+          )
+        );
       allow delete: if isAnyAdmin() && isValidId(paymentId);
     }
 
@@ -970,6 +1062,44 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/webrtcRooms/$(roomId));
         allow delete: if isAnyAdmin() && isValidId(roomId) && isValidId(msgId);
       }
+    }
+
+    // =========================================================================
+    // IFDA SHOP CATALOG & STUDENT ORDERS
+    // =========================================================================
+    match /shopProducts/{productId} {
+      allow get: if isValidId(productId) && (existing().isPublished == true || isAnyAdmin());
+      allow list: if existing().isPublished == true || isAnyAdmin();
+      allow create: if isAnyAdmin()
+        && isValidId(productId)
+        && isValidShopProduct(incoming(), productId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAnyAdmin()
+        && isValidId(productId)
+        && isValidShopProduct(incoming(), productId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAnyAdmin() && isValidId(productId);
+    }
+
+    match /shopOrders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAnyAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAnyAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidShopOrder(incoming(), orderId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAnyAdmin()
+        && isValidId(orderId)
+        && isValidShopOrder(incoming(), orderId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAnyAdmin() && isValidId(orderId);
     }
   }
 }

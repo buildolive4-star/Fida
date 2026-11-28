@@ -36,6 +36,7 @@ import {
   EventRegistrationRecord,
   ExamResultRecord,
   FashionEvent,
+  HeroSlide,
   InstituteConfig,
   LiveClassItem,
   NotificationItem,
@@ -44,6 +45,8 @@ import {
   PortfolioWork,
   RouteState,
   ScreenId,
+  ShopOrder,
+  ShopProduct,
   StudentProfile,
   StudyMaterialItem,
   SupportTicket,
@@ -59,6 +62,10 @@ import {
   normalizeCoAdminKey,
   OperationType,
 } from '../firebase';
+import {
+  DEFAULT_CLOUDINARY_CLOUD_NAME,
+  DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+} from '../utils/cloudinary';
 
 export interface AuthActionResult {
   ok: boolean;
@@ -109,6 +116,7 @@ interface AppContextValue {
   studyMaterials: StudyMaterialItem[];
   onlineTests: OnlineTestItem[];
   events: FashionEvent[];
+  shopProducts: ShopProduct[];
   instituteConfig: InstituteConfig;
   catalogLoaded: boolean;
 
@@ -151,6 +159,23 @@ interface AppContextValue {
   markAllNotificationsRead: () => Promise<void>;
 
   payments: PaymentRecord[];
+  submitInstallmentPayment: (
+    paymentId: string,
+    method: string,
+    utrNumber: string,
+    screenshotUrl?: string
+  ) => Promise<boolean>;
+  myShopOrders: ShopOrder[];
+  placeShopOrder: (order: {
+    product: ShopProduct;
+    quantity: number;
+    studentName: string;
+    studentPhone: string;
+    shippingAddress: string;
+    paymentMethod: 'UPI' | 'Cash on Delivery';
+    utrNumber?: string;
+    paymentScreenshotUrl?: string;
+  }) => Promise<ShopOrder | null>;
   attendance: AttendanceRecord[];
   portfolio: PortfolioWork[];
   addPortfolioWork: (work: Omit<PortfolioWork, 'id' | 'createdAt'>) => Promise<boolean>;
@@ -160,6 +185,8 @@ interface AppContextValue {
   // Admin Collections & Actions
   coAdmins: CoAdminRecord[];
   allAdmissions: AdmissionRecord[];
+  allPayments: PaymentRecord[];
+  allShopOrders: ShopOrder[];
   allTickets: SupportTicket[];
   allStudents: StudentProfile[];
   allCertificates: CertificateRecord[];
@@ -188,6 +215,11 @@ interface AppContextValue {
 
   saveEvent: (ev: FashionEvent, isNew?: boolean) => Promise<void>;
   deleteEvent: (eventId: string) => Promise<void>;
+
+  saveShopProduct: (prod: ShopProduct, isNew?: boolean) => Promise<void>;
+  deleteShopProduct: (productId: string) => Promise<void>;
+  updateShopOrderStatus: (orderId: string, status: ShopOrder['status']) => Promise<void>;
+  updatePaymentStatus: (paymentId: string, status: PaymentRecord['status']) => Promise<void>;
 
   updateAdmissionStatus: (admissionId: string, status: AdmissionRecord['status']) => Promise<void>;
   replySupportTicket: (
@@ -233,6 +265,7 @@ export function getActiveTabForScreen(screen: ScreenId): BottomTabId {
     case 'exam-interface':
     case 'exam-result':
     case 'notifications':
+    case 'shop':
       return 'home';
     case 'my-courses':
     case 'course-learning':
@@ -268,14 +301,23 @@ const ALL_PERMISSIONS: CoAdminPermission[] = [
   'events',
   'admissions',
   'support',
+  'shop',
 ];
 
 const DEFAULT_CONFIG: InstituteConfig = {
   id: 'settings',
-  cloudinaryCloudName: '',
-  cloudinaryUploadPreset: '',
-  institutePhone: '+91 11 4582 9900',
+  cloudinaryCloudName: DEFAULT_CLOUDINARY_CLOUD_NAME,
+  cloudinaryUploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+  institutePhone: '+91 97206 90868',
+  instituteWhatsApp: '919720690868',
   instituteEmail: 'help@ifda.in',
+  supportHours: 'Mon–Sat, 9 AM – 7 PM',
+  instituteAddress: 'IFDA – Institute of Fashion Design & Art',
+  directorName: 'Director, IFDA',
+  upiId: '',
+  paymentQrUrl: '',
+  paymentNote: 'Pay via UPI / QR Code and enter your 12-digit UTR / Transaction ID below.',
+  heroSlides: [],
   isPublic: true,
 };
 
@@ -362,6 +404,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [fsMaterials, setFsMaterials] = useState<StudyMaterialItem[]>([]);
   const [fsTests, setFsTests] = useState<OnlineTestItem[]>([]);
   const [fsEvents, setFsEvents] = useState<FashionEvent[]>([]);
+  const [fsShopProducts, setFsShopProducts] = useState<ShopProduct[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [instituteConfig, setInstituteConfig] = useState<InstituteConfig>(DEFAULT_CONFIG);
 
@@ -375,12 +418,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [personalNotifs, setPersonalNotifs] = useState<NotificationItem[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<NotificationItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [myShopOrders, setMyShopOrders] = useState<ShopOrder[]>([]);
   const [attendance] = useState<AttendanceRecord[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioWork[]>([]);
 
   // Admin datasets
   const [coAdmins, setCoAdmins] = useState<CoAdminRecord[]>([]);
   const [allAdmissions, setAllAdmissions] = useState<AdmissionRecord[]>([]);
+  const [allPayments, setAllPayments] = useState<PaymentRecord[]>([]);
+  const [allShopOrders, setAllShopOrders] = useState<ShopOrder[]>([]);
   const [allTickets, setAllTickets] = useState<SupportTicket[]>([]);
   const [allStudents, setAllStudents] = useState<StudentProfile[]>([]);
   const [allCertificates, setAllCertificates] = useState<CertificateRecord[]>([]);
@@ -436,6 +482,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPersonalNotifs([]);
         setBroadcastNotifs([]);
         setPayments([]);
+        setMyShopOrders([]);
         setPortfolio([]);
         setAuthReady(true);
         return;
@@ -626,6 +673,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
+    const shopQ = isAdmin
+      ? collection(db, 'shopProducts')
+      : query(collection(db, 'shopProducts'), where('isPublished', '==', true));
+    unsubs.push(
+      onSnapshot(
+        shopQ,
+        (snap) => {
+          setFsShopProducts(snap.docs.map((d) => ({ ...(d.data() as ShopProduct), id: d.id })));
+        },
+        (err) => console.warn('Shop products listener:', err.message)
+      )
+    );
+
     const configQ = isAdmin
       ? collection(db, 'instituteConfig')
       : query(collection(db, 'instituteConfig'), where('isPublic', '==', true));
@@ -638,10 +698,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const raw = settingsDoc.data();
             setInstituteConfig({
               id: settingsDoc.id,
-              cloudinaryCloudName: String(raw.cloudinaryCloudName || ''),
-              cloudinaryUploadPreset: String(raw.cloudinaryUploadPreset || ''),
+              cloudinaryCloudName:
+                String(raw.cloudinaryCloudName || '').trim() || DEFAULT_CLOUDINARY_CLOUD_NAME,
+              cloudinaryUploadPreset:
+                String(raw.cloudinaryUploadPreset || '').trim() || DEFAULT_CLOUDINARY_UPLOAD_PRESET,
               institutePhone: String(raw.institutePhone || DEFAULT_CONFIG.institutePhone),
+              instituteWhatsApp: String(
+                raw.instituteWhatsApp || DEFAULT_CONFIG.instituteWhatsApp || ''
+              ),
               instituteEmail: String(raw.instituteEmail || DEFAULT_CONFIG.instituteEmail),
+              supportHours: String(raw.supportHours || DEFAULT_CONFIG.supportHours || ''),
+              instituteAddress: String(raw.instituteAddress || DEFAULT_CONFIG.instituteAddress || ''),
+              directorName: String(raw.directorName || DEFAULT_CONFIG.directorName || 'Director, IFDA'),
+              upiId: String(raw.upiId || ''),
+              paymentQrUrl: String(raw.paymentQrUrl || ''),
+              paymentNote: String(raw.paymentNote || DEFAULT_CONFIG.paymentNote || ''),
+              heroSlides: Array.isArray(raw.heroSlides) ? (raw.heroSlides as HeroSlide[]) : [],
               isPublic: Boolean(raw.isPublic ?? true),
             });
           }
@@ -756,6 +828,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     unsubs.push(
       onSnapshot(
+        query(collection(db, 'shopOrders'), where('userId', '==', uid)),
+        (snap) => {
+          setMyShopOrders(
+            snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                ...(raw as ShopOrder),
+                id: d.id,
+                orderedAtLabel: String(raw.orderedAtLabel || raw.createdAtLabel || 'Recent'),
+              };
+            })
+          );
+        },
+        (err) => console.warn('Student shop orders listener:', err.message)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
         query(collection(db, 'portfolio'), where('userId', '==', uid)),
         (snap) => {
           setPortfolio(
@@ -781,6 +872,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!authReady || !firebaseUser || adminRole === 'none') {
       setCoAdmins([]);
       setAllAdmissions([]);
+      setAllPayments([]);
+      setAllShopOrders([]);
       setAllTickets([]);
       setAllStudents([]);
       setAllCertificates([]);
@@ -880,6 +973,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'payments'),
+        (snap) => {
+          setAllPayments(snap.docs.map((d) => ({ ...(d.data() as PaymentRecord), id: d.id })));
+        },
+        (err) => console.warn('Admin payments listener:', err.message)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'shopOrders'),
+        (snap) => {
+          setAllShopOrders(
+            snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                ...(raw as ShopOrder),
+                id: d.id,
+                orderedAtLabel: String(raw.orderedAtLabel || raw.createdAtLabel || 'Recent'),
+              };
+            })
+          );
+        },
+        (err) => console.warn('Admin shop orders listener:', err.message)
+      )
+    );
+
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser, adminRole]);
 
@@ -889,6 +1011,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const studyMaterials = fsMaterials;
   const onlineTests = fsTests;
   const events = fsEvents;
+  const shopProducts = fsShopProducts;
 
   const notifications = [...broadcastNotifs, ...personalNotifs].filter(
     (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
@@ -1036,6 +1159,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTickets([]);
     setPersonalNotifs([]);
     setPayments([]);
+    setMyShopOrders([]);
     setPortfolio([]);
     showToast('Signed out safely.');
     setHistory([{ screen: 'login' }]);
@@ -1215,7 +1339,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore
     }
     setAdminSession(null);
-    setHistory([{ screen: 'home' }]);
+    setHistory([{ screen: 'login' }]);
     showToast('Admin session closed.');
   };
 
@@ -1284,8 +1408,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const uid = auth.currentUser.uid;
-    const receiptNo = `IFDA-REC-${Math.floor(1000 + Math.random() * 8999)}`;
-    const paymentId = makeSafeDocId('pay');
+    const paymentPlan = admissionDetails?.paymentPlan || 'installment';
+    const rawInstTotal =
+      paymentPlan === 'full'
+        ? 1
+        : Math.max(1, Number(admissionDetails?.installmentsTotal || course.installmentsCount || 3));
+    const amountPaidNow =
+      Number(admissionDetails?.amountPaidNow) ||
+      (paymentPlan === 'full' ? course.fees : course.admissionFee || course.fees);
+    const utrNumber = (admissionDetails?.utrNumber || '').trim().slice(0, 80);
+    const paymentMethod = (admissionDetails?.paymentMethod || 'UPI / QR Transfer').slice(0, 80);
+    const paymentScreenshotUrl = (admissionDetails?.paymentScreenshotUrl || '').slice(0, 600);
+    const studentName = (applicantName || profile.name || 'Student').slice(0, 120);
 
     try {
       const admId = makeSafeDocId('adm', course.shortCode);
@@ -1294,7 +1428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         userId: uid,
         courseId: course.id,
         courseName: course.name.slice(0, 180),
-        fullName: (applicantName || profile.name || 'Student').slice(0, 120),
+        fullName: studentName,
         fatherName: (admissionDetails?.fatherName || profile.fatherName || '').slice(0, 120),
         motherName: (admissionDetails?.motherName || profile.motherName || '').slice(0, 120),
         dob: (admissionDetails?.dob || profile.dob || '').slice(0, 40),
@@ -1319,6 +1453,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         idProofFile: (admissionDetails?.idProofFile || '').slice(0, 500),
         eduCertFile: (admissionDetails?.eduCertFile || '').slice(0, 500),
         admissionFee: course.admissionFee,
+        paymentPlan,
+        installmentsTotal: rawInstTotal,
+        amountPaidNow,
+        paymentMethod,
+        utrNumber,
+        paymentScreenshotUrl,
         status: 'Submitted',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1329,7 +1469,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: enrId,
         userId: uid,
         courseId: course.id,
-        studentName: (applicantName || profile.name || 'Student').slice(0, 120),
+        studentName,
         enrolledDate: todayLabel,
         status: 'ongoing',
         completedLessonIds: [],
@@ -1340,22 +1480,173 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatedAt: serverTimestamp(),
       });
 
-      await setDoc(doc(db, 'payments', paymentId), {
-        id: paymentId,
+      // Installment 1 (or Full Fee) submitted for Admin verification
+      const firstPayId = makeSafeDocId('pay', '1');
+      const firstReceiptNo = `IFDA-REC-${Math.floor(1000 + Math.random() * 8999)}`;
+      await setDoc(doc(db, 'payments', firstPayId), {
+        id: firstPayId,
         userId: uid,
-        studentName: (applicantName || profile.name || 'Student').slice(0, 120),
-        receiptNo,
-        title: `${course.shortCode} – Admission Registration Fee`.slice(0, 180),
-        amount: course.admissionFee,
+        studentName,
+        courseId: course.id,
+        receiptNo: firstReceiptNo,
+        title: (
+          paymentPlan === 'full'
+            ? `${course.shortCode} – Full Course Fee`
+            : `${course.shortCode} – Installment 1 of ${rawInstTotal} (Admission)`
+        ).slice(0, 180),
+        amount: amountPaidNow,
         date: todayLabel,
-        method: 'Online Admission Portal',
-        status: 'Paid',
+        method: paymentMethod,
+        status: 'Pending',
+        installmentNumber: 1,
+        installmentsTotal: rawInstTotal,
+        utrNumber,
+        paymentScreenshotUrl,
         createdAt: serverTimestamp(),
       });
+
+      // Remaining scheduled installments (2..N) if Installment Plan was chosen
+      const remainingBalance = Math.max(0, course.fees - amountPaidNow);
+      if (paymentPlan === 'installment' && rawInstTotal > 1 && remainingBalance > 0) {
+        const remainingCount = rawInstTotal - 1;
+        const baseInst = Math.floor(remainingBalance / remainingCount);
+        for (let i = 2; i <= rawInstTotal; i++) {
+          const isLast = i === rawInstTotal;
+          const instAmt = isLast
+            ? remainingBalance - baseInst * (remainingCount - 1)
+            : baseInst;
+          const dueDateObj = new Date();
+          dueDateObj.setMonth(dueDateObj.getMonth() + (i - 1));
+          const dueLabel = `Due ${dueDateObj.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })}`;
+          const instPayId = makeSafeDocId('pay', String(i));
+          await setDoc(doc(db, 'payments', instPayId), {
+            id: instPayId,
+            userId: uid,
+            studentName,
+            courseId: course.id,
+            receiptNo: `IFDA-INST-${i}-${Math.floor(1000 + Math.random() * 8999)}`,
+            title: `${course.shortCode} – Installment ${i} of ${rawInstTotal}`.slice(0, 180),
+            amount: instAmt,
+            date: dueLabel,
+            method: 'Upcoming Installment',
+            status: 'Pending',
+            installmentNumber: i,
+            installmentsTotal: rawInstTotal,
+            utrNumber: '',
+            paymentScreenshotUrl: '',
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
 
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'admissions');
+    }
+  };
+
+  const submitInstallmentPayment = async (
+    paymentId: string,
+    method: string,
+    utrNumber: string,
+    screenshotUrl?: string
+  ): Promise<boolean> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first.');
+      return false;
+    }
+    const cleanUtr = utrNumber.trim();
+    if (cleanUtr.length < 6) {
+      showToast('Please enter a valid UTR / Transaction ID (min 6 characters).');
+      return false;
+    }
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    try {
+      await updateDoc(doc(db, 'payments', paymentId), {
+        utrNumber: cleanUtr.slice(0, 80),
+        paymentScreenshotUrl: (screenshotUrl || '').slice(0, 600),
+        method: (method || 'UPI Transfer').slice(0, 80),
+        date: `Submitted ${todayLabel}`,
+      });
+      showToast('Installment payment submitted for Admin verification!');
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `payments/${paymentId}`);
+    }
+  };
+
+  const placeShopOrder = async (order: {
+    product: ShopProduct;
+    quantity: number;
+    studentName: string;
+    studentPhone: string;
+    shippingAddress: string;
+    paymentMethod: 'UPI' | 'Cash on Delivery';
+    utrNumber?: string;
+    paymentScreenshotUrl?: string;
+  }): Promise<ShopOrder | null> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to place an order.');
+      navigate('login');
+      return null;
+    }
+    const id = makeSafeDocId('ord');
+    const qty = Math.max(1, Math.min(20, Number(order.quantity) || 1));
+    const totalAmount = qty * (Number(order.product.price) || 0);
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const rec: ShopOrder = {
+      id,
+      userId: auth.currentUser.uid,
+      studentName: order.studentName.trim().slice(0, 120),
+      phone: order.studentPhone.trim().slice(0, 30),
+      productId: order.product.id,
+      productName: order.product.name.slice(0, 180),
+      productImage: (order.product.image || '').slice(0, 600),
+      quantity: qty,
+      totalAmount,
+      shippingAddress: order.shippingAddress.trim().slice(0, 400),
+      paymentMethod: order.paymentMethod,
+      utrNumber: (order.utrNumber || '').trim().slice(0, 80),
+      paymentScreenshotUrl: (order.paymentScreenshotUrl || '').slice(0, 600),
+      status: 'Pending',
+      orderedAtLabel: todayLabel,
+    };
+    try {
+      await setDoc(doc(db, 'shopOrders', id), {
+        id: rec.id,
+        userId: rec.userId,
+        studentName: rec.studentName,
+        phone: rec.phone,
+        productId: rec.productId,
+        productName: rec.productName,
+        productImage: rec.productImage || '',
+        quantity: rec.quantity,
+        totalAmount: rec.totalAmount,
+        shippingAddress: rec.shippingAddress,
+        paymentMethod: rec.paymentMethod,
+        utrNumber: rec.utrNumber || '',
+        paymentScreenshotUrl: rec.paymentScreenshotUrl || '',
+        status: 'Pending',
+        orderedAtLabel: todayLabel,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Order placed! Track it in My Orders.');
+      return rec;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `shopOrders/${id}`);
     }
   };
 
@@ -1679,6 +1970,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       fees: Number(course.fees) || 0,
       feesFormatted: course.feesFormatted.slice(0, 40),
       admissionFee: Number(course.admissionFee) || 0,
+      installmentsCount: Math.max(1, Math.min(12, Number(course.installmentsCount) || 1)),
       rating: Number(course.rating) || 4.8,
       studentsCount: Number(course.studentsCount) || 0,
       mode: course.mode || 'Online / Offline / Hybrid',
@@ -1886,6 +2178,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const saveShopProduct = async (prod: ShopProduct, isNew = false) => {
+    const id = isNew ? makeSafeDocId('prod', prod.name) : prod.id;
+    const ref = doc(db, 'shopProducts', id);
+    const payload = {
+      id,
+      name: prod.name.slice(0, 180),
+      category: prod.category,
+      price: Number(prod.price) || 0,
+      mrp: Number(prod.mrp) || Number(prod.price) || 0,
+      description: (prod.description || '').slice(0, 1500),
+      image: (prod.image || '').slice(0, 600),
+      inStock: prod.inStock !== false,
+      isPublished: prod.isPublished !== false,
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists() && !isNew) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      showToast(`Product "${prod.name}" saved to IFDA Shop!`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `shopProducts/${id}`);
+    }
+  };
+
+  const deleteShopProduct = async (productId: string) => {
+    try {
+      await deleteDoc(doc(db, 'shopProducts', productId));
+      showToast('Shop product deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `shopProducts/${productId}`);
+    }
+  };
+
+  const updateShopOrderStatus = async (orderId: string, status: ShopOrder['status']) => {
+    try {
+      await updateDoc(doc(db, 'shopOrders', orderId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+      showToast(`Order marked as ${status}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `shopOrders/${orderId}`);
+    }
+  };
+
+  const updatePaymentStatus = async (paymentId: string, status: PaymentRecord['status']) => {
+    try {
+      await updateDoc(doc(db, 'payments', paymentId), {
+        status,
+      });
+      showToast(`Payment marked as ${status}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `payments/${paymentId}`);
+    }
+  };
+
   const updateAdmissionStatus = async (
     admissionId: string,
     status: AdmissionRecord['status']
@@ -1895,6 +2247,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status,
         updatedAt: serverTimestamp(),
       });
+      if (status === 'Approved') {
+        const adm = allAdmissions.find((a) => a.id === admissionId);
+        if (adm) {
+          const firstPay = allPayments.find(
+            (p) =>
+              p.userId === adm.userId &&
+              p.courseId === adm.courseId &&
+              (p.installmentNumber === 1 || p.utrNumber === adm.utrNumber) &&
+              p.status !== 'Paid'
+          );
+          if (firstPay) {
+            await updateDoc(doc(db, 'payments', firstPay.id), { status: 'Paid' }).catch(() => {});
+          }
+        }
+      }
       showToast(`Admission marked as ${status}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `admissions/${admissionId}`);
@@ -1975,16 +2342,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const merged: InstituteConfig = { ...instituteConfig, ...cfg, id: 'settings', isPublic: true };
     setInstituteConfig(merged);
     try {
+      const cleanSlides = Array.isArray(merged.heroSlides)
+        ? merged.heroSlides.slice(0, 8).map((s, idx) => ({
+            id: String(s.id || `slide-${idx + 1}`).slice(0, 40),
+            badge: String(s.badge || '').slice(0, 80),
+            headingPrefix: String(s.headingPrefix || '').slice(0, 100),
+            headingBrand: String(s.headingBrand || 'IFDA').slice(0, 80),
+            subheading: String(s.subheading || '').slice(0, 200),
+            ctaLabel: String(s.ctaLabel || 'Explore Now').slice(0, 50),
+            targetScreen: s.targetScreen || 'all-courses',
+            image: String(s.image || '').slice(0, 600),
+          }))
+        : [];
       await setDoc(doc(db, 'instituteConfig', 'settings'), {
         id: 'settings',
-        cloudinaryCloudName: merged.cloudinaryCloudName.slice(0, 120),
-        cloudinaryUploadPreset: merged.cloudinaryUploadPreset.slice(0, 120),
-        institutePhone: merged.institutePhone.slice(0, 40),
-        instituteEmail: merged.instituteEmail.slice(0, 160),
+        cloudinaryCloudName: (merged.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME).slice(
+          0,
+          120
+        ),
+        cloudinaryUploadPreset: (
+          merged.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET
+        ).slice(0, 120),
+        institutePhone: (merged.institutePhone || '').slice(0, 40),
+        instituteWhatsApp: (merged.instituteWhatsApp || '').slice(0, 40),
+        instituteEmail: (merged.instituteEmail || '').slice(0, 160),
+        supportHours: (merged.supportHours || '').slice(0, 120),
+        instituteAddress: (merged.instituteAddress || '').slice(0, 300),
+        directorName: (merged.directorName || 'Director, IFDA').slice(0, 120),
+        upiId: (merged.upiId || '').slice(0, 120),
+        paymentQrUrl: (merged.paymentQrUrl || '').slice(0, 600),
+        paymentNote: (merged.paymentNote || '').slice(0, 300),
+        heroSlides: cleanSlides,
         isPublic: true,
         updatedAt: serverTimestamp(),
       });
-      showToast('Cloudinary & Institute settings saved to Firebase.');
+      showToast('Institute settings saved live to Firebase!');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'instituteConfig/settings');
     }
@@ -2025,6 +2417,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         studyMaterials,
         onlineTests,
         events,
+        shopProducts,
         instituteConfig,
         catalogLoaded,
 
@@ -2049,6 +2442,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationRead,
         markAllNotificationsRead,
         payments,
+        submitInstallmentPayment,
+        myShopOrders,
+        placeShopOrder,
         attendance,
         portfolio,
         addPortfolioWork,
@@ -2057,6 +2453,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         coAdmins,
         allAdmissions,
+        allPayments,
+        allShopOrders,
         allTickets,
         allStudents,
         allCertificates,
@@ -2076,6 +2474,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteOnlineTest,
         saveEvent,
         deleteEvent,
+        saveShopProduct,
+        deleteShopProduct,
+        updateShopOrderStatus,
+        updatePaymentStatus,
         updateAdmissionStatus,
         replySupportTicket,
         issueCertificate,

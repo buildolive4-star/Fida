@@ -469,7 +469,7 @@ export const LessonVideoPlayerPage: React.FC = () => {
           />
         )}
 
-        {media?.kind === 'youtube' && media.embedUrl && (
+        {(media?.kind === 'youtube' || media?.kind === 'embed') && media.embedUrl && (
           <iframe
             key={media.embedUrl}
             src={media.embedUrl}
@@ -733,7 +733,7 @@ export const LiveClassesPage: React.FC = () => {
             />
           )}
 
-          {recMedia?.kind === 'youtube' && recMedia.embedUrl && (
+          {(recMedia?.kind === 'youtube' || recMedia?.kind === 'embed') && recMedia.embedUrl && (
             <iframe
               key={recMedia.embedUrl}
               src={recMedia.embedUrl}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -8,10 +8,12 @@ import {
   CheckCircle2,
   ClipboardCheck,
   CloudUpload,
+  Edit3,
   ExternalLink,
   FileText,
   GraduationCap,
   Headphones,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   Link2,
@@ -22,6 +24,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  ShoppingBag,
   Trash2,
   UserCheck,
   UserPlus,
@@ -30,7 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ASSETS } from '../data/mockData';
+import { ASSETS, HERO_SLIDES } from '../data/mockData';
 import { FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
 import {
   CoAdminPermission,
@@ -38,13 +41,21 @@ import {
   CourseLesson,
   ExamQuestion,
   FashionEvent,
+  HeroSlide,
   LiveClassItem,
   NotificationItem,
   OnlineTestItem,
+  ScreenId,
+  ShopOrder,
+  ShopProduct,
   StudyMaterialItem,
   SupportTicket,
 } from '../types/app';
-import { uploadToCloudinary } from '../utils/cloudinary';
+import {
+  DEFAULT_CLOUDINARY_CLOUD_NAME,
+  DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+  uploadToCloudinary,
+} from '../utils/cloudinary';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
 
@@ -385,19 +396,11 @@ const CloudinaryUploadBtn: React.FC<{
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!instituteConfig.cloudinaryCloudName || !instituteConfig.cloudinaryUploadPreset) {
-      showToast('Paste a Cloudinary URL directly, or set Cloud Name & Preset in Settings tab first.');
-      e.target.value = '';
-      return;
-    }
+    const activeCloud = instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME;
+    const activePreset = instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET;
     setUploading(true);
     try {
-      const url = await uploadToCloudinary(
-        file,
-        instituteConfig.cloudinaryCloudName,
-        instituteConfig.cloudinaryUploadPreset,
-        resourceType
-      );
+      const url = await uploadToCloudinary(file, activeCloud, activePreset, resourceType);
       onUploaded(url);
       showToast('Uploaded to Cloudinary successfully!');
     } catch (err) {
@@ -429,6 +432,7 @@ type AdminSection =
   | 'tests'
   | 'events'
   | 'admissions'
+  | 'shop'
   | 'support'
   | 'settings';
 
@@ -438,7 +442,8 @@ const PERMISSION_LABELS: { id: CoAdminPermission; label: string }[] = [
   { id: 'materials', label: 'Cloudinary PDF Materials' },
   { id: 'exams', label: 'Online Tests' },
   { id: 'events', label: 'Events & Workshops' },
-  { id: 'admissions', label: 'Admissions & Certificates' },
+  { id: 'admissions', label: 'Admissions, Fees & Certificates' },
+  { id: 'shop', label: 'IFDA Shop & Orders' },
   { id: 'support', label: 'Support & Broadcasts' },
 ];
 
@@ -454,9 +459,12 @@ export const AdminDashboardPage: React.FC = () => {
     studyMaterials,
     onlineTests,
     events,
+    shopProducts,
     instituteConfig,
     coAdmins,
     allAdmissions,
+    allPayments,
+    allShopOrders,
     allTickets,
     allStudents,
     allCertificates,
@@ -475,6 +483,10 @@ export const AdminDashboardPage: React.FC = () => {
     deleteOnlineTest,
     saveEvent,
     deleteEvent,
+    saveShopProduct,
+    deleteShopProduct,
+    updateShopOrderStatus,
+    updatePaymentStatus,
     updateAdmissionStatus,
     replySupportTicket,
     issueCertificate,
@@ -496,6 +508,7 @@ export const AdminDashboardPage: React.FC = () => {
     'exams',
     'events',
     'admissions',
+    'shop',
     'support',
   ]);
   const [coError, setCoError] = useState('');
@@ -511,9 +524,14 @@ export const AdminDashboardPage: React.FC = () => {
   const [cDuration, setCDuration] = useState('6 Months');
   const [cFees, setCFees] = useState('45000');
   const [cAdmFee, setCAdmFee] = useState('5000');
+  const [cInstallments, setCInstallments] = useState('3');
   const [cImage, setCImage] = useState<string>(ASSETS.COURSE_CFD);
   const [cDesc, setCDesc] = useState('');
-  const [cFaculty, setCFaculty] = useState('Prof. Priya Sharma');
+  const [cFaculty, setCFaculty] = useState('');
+  const [cFacultyRole, setCFacultyRole] = useState('Lead Faculty');
+  const [cFacultyQual, setCFacultyQual] = useState('');
+  const [cFacultyExp, setCFacultyExp] = useState('');
+  const [cFacultyPhoto, setCFacultyPhoto] = useState('');
   const [cFeatured, setCFeatured] = useState(true);
   // Lesson editor inside Course form
   const [lessonCourseId, setLessonCourseId] = useState<string | null>(null);
@@ -525,8 +543,8 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Live class form state
   const [lcTitle, setLcTitle] = useState('');
-  const [lcCourse, setLcCourse] = useState('Advanced Couture Fashion Design (ACFD)');
-  const [lcFaculty, setLcFaculty] = useState('Prof. Priya Sharma');
+  const [lcCourse, setLcCourse] = useState('');
+  const [lcFaculty, setLcFaculty] = useState('');
   const [lcDate, setLcDate] = useState('Today');
   const [lcTime, setLcTime] = useState('04:00 PM IST');
   const [lcDuration, setLcDuration] = useState('60 min');
@@ -547,7 +565,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Online Test form state
   const [tTitle, setTTitle] = useState('');
-  const [tCourse, setTCourse] = useState('Certificate in Fashion Design (CFD)');
+  const [tCourse, setTCourse] = useState('');
   const [tDuration, setTDuration] = useState('15');
   const [tPassing, setTPassing] = useState('60');
   const [tQuestions, setTQuestions] = useState<ExamQuestion[]>([]);
@@ -555,22 +573,38 @@ export const AdminDashboardPage: React.FC = () => {
   const [qOpts, setQOpts] = useState<[string, string, string, string]>(['', '', '', '']);
   const [qCorrect, setQCorrect] = useState(0);
 
-  // Event form state
+  // Event form state (with Edit + Event-only Gallery uploader)
+  const [editingEvent, setEditingEvent] = useState<FashionEvent | null>(null);
   const [eName, setEName] = useState('');
   const [eSubtitle, setESubtitle] = useState('');
   const [eDate, setEDate] = useState('20 Dec 2026');
   const [eTime, setETime] = useState('5:00 PM');
-  const [eLocation, setELocation] = useState('New Delhi');
+  const [eLocation, setELocation] = useState('');
   const [eVenue, setEVenue] = useState('IFDA Main Atelier');
   const [eFee, setEFee] = useState('0');
   const [eBanner, setEBanner] = useState<string>(ASSETS.EVENT_RUNWAY);
   const [eDesc, setEDesc] = useState('');
+  const [eGallery, setEGallery] = useState<string[]>([]);
+  const [eGalleryUrlInput, setEGalleryUrlInput] = useState('');
 
   // Certificate issue form
   const [certStudentUid, setCertStudentUid] = useState('');
   const [certStudentName, setCertStudentName] = useState('');
-  const [certCourseName, setCertCourseName] = useState('Advanced Couture Fashion Design (ACFD)');
+  const [certCourseName, setCertCourseName] = useState('');
   const [certGrade, setCertGrade] = useState('Distinction (A+)');
+  const [certDirectorName, setCertDirectorName] = useState(
+    instituteConfig.directorName || 'Director, IFDA'
+  );
+
+  // Shop product form state
+  const [editingProduct, setEditingProduct] = useState<ShopProduct | null>(null);
+  const [pName, setPName] = useState('');
+  const [pCategory, setPCategory] = useState<ShopProduct['category']>('Design Kits');
+  const [pPrice, setPPrice] = useState('');
+  const [pOriginalPrice, setPOriginalPrice] = useState('');
+  const [pDesc, setPDesc] = useState('');
+  const [pImage, setPImage] = useState('');
+  const [pInStock, setPInStock] = useState(true);
 
   // Support reply & Broadcast
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
@@ -578,11 +612,49 @@ export const AdminDashboardPage: React.FC = () => {
   const [bTitle, setBTitle] = useState('');
   const [bDesc, setBDesc] = useState('');
 
-  // Cloudinary config form
-  const [cloudName, setCloudName] = useState(instituteConfig.cloudinaryCloudName);
-  const [uploadPreset, setUploadPreset] = useState(instituteConfig.cloudinaryUploadPreset);
-  const [instPhone, setInstPhone] = useState(instituteConfig.institutePhone);
-  const [instEmail, setInstEmail] = useState(instituteConfig.instituteEmail);
+  // Institute, Support, UPI, Cloudinary & Header Slideshow config
+  const [cloudName, setCloudName] = useState(
+    instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME
+  );
+  const [uploadPreset, setUploadPreset] = useState(
+    instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET
+  );
+  const [instPhone, setInstPhone] = useState(instituteConfig.institutePhone || '');
+  const [instWhatsApp, setInstWhatsApp] = useState(instituteConfig.instituteWhatsApp || '');
+  const [instEmail, setInstEmail] = useState(instituteConfig.instituteEmail || '');
+  const [supportHours, setSupportHours] = useState(
+    instituteConfig.supportHours || 'Mon–Sat, 9 AM – 7 PM'
+  );
+  const [instAddress, setInstAddress] = useState(instituteConfig.instituteAddress || '');
+  const [directorName, setDirectorName] = useState(
+    instituteConfig.directorName || 'Director, IFDA'
+  );
+  const [upiId, setUpiId] = useState(instituteConfig.upiId || '');
+  const [paymentQrUrl, setPaymentQrUrl] = useState(instituteConfig.paymentQrUrl || '');
+  const [paymentNote, setPaymentNote] = useState(instituteConfig.paymentNote || '');
+  const [slidesDraft, setSlidesDraft] = useState<HeroSlide[]>(
+    instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0
+      ? instituteConfig.heroSlides
+      : HERO_SLIDES
+  );
+
+  useEffect(() => {
+    setCloudName(instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME);
+    setUploadPreset(instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET);
+    setInstPhone(instituteConfig.institutePhone || '');
+    setInstWhatsApp(instituteConfig.instituteWhatsApp || '');
+    setInstEmail(instituteConfig.instituteEmail || '');
+    setSupportHours(instituteConfig.supportHours || 'Mon–Sat, 9 AM – 7 PM');
+    setInstAddress(instituteConfig.instituteAddress || '');
+    setDirectorName(instituteConfig.directorName || 'Director, IFDA');
+    setCertDirectorName(instituteConfig.directorName || 'Director, IFDA');
+    setUpiId(instituteConfig.upiId || '');
+    setPaymentQrUrl(instituteConfig.paymentQrUrl || '');
+    setPaymentNote(instituteConfig.paymentNote || '');
+    if (instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0) {
+      setSlidesDraft(instituteConfig.heroSlides);
+    }
+  }, [instituteConfig]);
 
   if (adminRole === 'none') {
     return <AdminGatePage />;
@@ -614,14 +686,15 @@ export const AdminDashboardPage: React.FC = () => {
   const allNavItems: { id: AdminSection; label: string; icon: React.ReactNode; mainOnly?: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'coadmins', label: 'Co-Admins', icon: <UserPlus className="w-4 h-4" />, mainOnly: true },
-    { id: 'courses', label: 'Courses & Links', icon: <GraduationCap className="w-4 h-4" /> },
+    { id: 'courses', label: 'Courses & Fees', icon: <GraduationCap className="w-4 h-4" /> },
     { id: 'live', label: 'Live (WebRTC/Zoom)', icon: <Radio className="w-4 h-4" /> },
     { id: 'materials', label: 'PDF Materials', icon: <FileText className="w-4 h-4" /> },
     { id: 'tests', label: 'Online Tests', icon: <ClipboardCheck className="w-4 h-4" /> },
-    { id: 'events', label: 'Events', icon: <Calendar className="w-4 h-4" /> },
-    { id: 'admissions', label: 'Admissions & Certs', icon: <Award className="w-4 h-4" /> },
+    { id: 'events', label: 'Events & Gallery', icon: <Calendar className="w-4 h-4" /> },
+    { id: 'admissions', label: 'Admissions & Fees', icon: <Award className="w-4 h-4" /> },
+    { id: 'shop', label: 'IFDA Shop', icon: <ShoppingBag className="w-4 h-4" /> },
     { id: 'support', label: 'Support & Alerts', icon: <Headphones className="w-4 h-4" /> },
-    { id: 'settings', label: 'Cloudinary Setup', icon: <Settings className="w-4 h-4" /> },
+    { id: 'settings', label: 'Settings & Slideshow', icon: <Settings className="w-4 h-4" /> },
   ];
   const navItems = allNavItems.filter((item) => !item.mainOnly || adminRole === 'main-admin');
 
@@ -646,9 +719,14 @@ export const AdminDashboardPage: React.FC = () => {
       setCDuration(course.duration);
       setCFees(String(course.fees));
       setCAdmFee(String(course.admissionFee));
+      setCInstallments(String(course.installmentsCount || 3));
       setCImage(course.image);
       setCDesc(course.description);
-      setCFaculty(course.faculty?.name || 'Prof. Priya Sharma');
+      setCFaculty(course.faculty?.name || '');
+      setCFacultyRole(course.faculty?.role || 'Lead Faculty');
+      setCFacultyQual(course.faculty?.qualification || '');
+      setCFacultyExp(course.faculty?.experience || '');
+      setCFacultyPhoto(course.faculty?.photo || '');
       setCFeatured(Boolean(course.featuredOnHome));
     } else {
       setEditingCourse(null);
@@ -658,9 +736,14 @@ export const AdminDashboardPage: React.FC = () => {
       setCDuration('6 Months');
       setCFees('45000');
       setCAdmFee('5000');
+      setCInstallments('3');
       setCImage(ASSETS.COURSE_CFD);
       setCDesc('');
-      setCFaculty('Prof. Priya Sharma');
+      setCFaculty('');
+      setCFacultyRole('Lead Faculty');
+      setCFacultyQual('');
+      setCFacultyExp('');
+      setCFacultyPhoto('');
       setCFeatured(true);
     }
     setCourseFormOpen(true);
@@ -668,8 +751,17 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveCourse = async (e: React.FormEvent) => {
     e.preventDefault();
-    const feesNum = Number(cFees) || 0;
-    const admNum = Number(cAdmFee) || 0;
+    const feesNum = Math.max(0, Number(cFees) || 0);
+    const admNum = Math.max(0, Number(cAdmFee) || 0);
+    const instNum = Math.max(1, Math.min(12, Math.round(Number(cInstallments) || 1)));
+    const facultyObj = {
+      name: cFaculty.trim() || 'IFDA Senior Faculty',
+      role: cFacultyRole.trim() || 'Lead Faculty',
+      qualification: cFacultyQual.trim() || 'Fashion Design Specialist',
+      experience: cFacultyExp.trim() || 'IFDA Faculty Member',
+      photo: cFacultyPhoto.trim() || editingCourse?.faculty?.photo || ASSETS.FACULTY_PRIYA,
+    };
+
     const item: CourseItem = editingCourse
       ? {
           ...editingCourse,
@@ -681,10 +773,11 @@ export const AdminDashboardPage: React.FC = () => {
           fees: feesNum,
           feesFormatted: `₹${feesNum.toLocaleString('en-IN')}/-`,
           admissionFee: admNum,
+          installmentsCount: instNum,
           image: cImage.trim() || ASSETS.COURSE_CFD,
           description: cDesc.trim(),
           featuredOnHome: cFeatured,
-          faculty: { ...editingCourse.faculty, name: cFaculty.trim() || 'Prof. Priya Sharma' },
+          faculty: facultyObj,
         }
       : {
           id: makeSafeDocId('course', cCode || cName),
@@ -696,6 +789,7 @@ export const AdminDashboardPage: React.FC = () => {
           fees: feesNum,
           feesFormatted: `₹${feesNum.toLocaleString('en-IN')}/-`,
           admissionFee: admNum,
+          installmentsCount: instNum,
           rating: 4.9,
           studentsCount: 120,
           mode: 'Online / Offline / Hybrid',
@@ -708,13 +802,7 @@ export const AdminDashboardPage: React.FC = () => {
             'Cloudinary HD recorded video lectures & PDF handbooks',
             'Verified QR-code IFDA digital certificate',
           ],
-          faculty: {
-            name: cFaculty.trim() || 'Prof. Priya Sharma',
-            role: 'Senior IFDA Faculty',
-            experience: '10+ Years Fashion Industry Experience',
-            qualification: 'M.Des Fashion Design',
-            photo: ASSETS.FACULTY_PRIYA,
-          },
+          faculty: facultyObj,
           modules: [
             {
               id: 'mod-1',
@@ -860,33 +948,119 @@ export const AdminDashboardPage: React.FC = () => {
     setTQuestions([]);
   };
 
-  const handleCreateEvent = async (e: React.FormEvent) => {
+  const openEventEditor = (ev?: FashionEvent) => {
+    if (ev) {
+      setEditingEvent(ev);
+      setEName(ev.name);
+      setESubtitle(ev.subtitle);
+      setEDate(ev.date);
+      setETime(ev.time);
+      setELocation(ev.location);
+      setEVenue(ev.venue);
+      setEFee(String(ev.fee));
+      setEBanner(ev.banner);
+      setEDesc(ev.description);
+      setEGallery((ev.gallery || []).filter((g) => Boolean(g && g.trim())));
+      setEGalleryUrlInput('');
+    } else {
+      setEditingEvent(null);
+      setEName('');
+      setESubtitle('');
+      setEDate('20 Dec 2026');
+      setETime('5:00 PM');
+      setELocation('');
+      setEVenue('IFDA Main Atelier');
+      setEFee('0');
+      setEBanner(ASSETS.EVENT_RUNWAY);
+      setEDesc('');
+      setEGallery([]);
+      setEGalleryUrlInput('');
+    }
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eName.trim()) return;
-    const feeNum = Number(eFee) || 0;
-    const item: FashionEvent = {
-      id: makeSafeDocId('evt', eName),
-      name: eName.trim(),
-      subtitle: eSubtitle.trim() || 'IFDA Signature Fashion Event',
-      date: eDate.trim(),
-      time: eTime.trim(),
-      location: eLocation.trim(),
-      venue: eVenue.trim(),
-      fee: feeNum,
-      feeLabel: feeNum > 0 ? `₹${feeNum}/- (Free for IFDA Students)` : 'Free for IFDA Students',
-      organizer: 'IFDA – Institute of Fashion Design & Art',
-      status: 'upcoming',
-      featuredOnHome: true,
-      banner: eBanner.trim() || ASSETS.EVENT_RUNWAY,
-      description: eDesc.trim() || 'Official IFDA showcase & fashion workshop.',
-      highlights: ['Live runway & student showcase', 'Participation certificate for all attendees'],
-      gallery: [eBanner.trim() || ASSETS.EVENT_RUNWAY],
+    const feeNum = Math.max(0, Number(eFee) || 0);
+    const cleanedGallery = eGallery.map((u) => u.trim()).filter(Boolean);
+    const item: FashionEvent = editingEvent
+      ? {
+          ...editingEvent,
+          name: eName.trim(),
+          subtitle: eSubtitle.trim() || 'IFDA Signature Fashion Event',
+          date: eDate.trim(),
+          time: eTime.trim(),
+          location: eLocation.trim() || 'IFDA Campus',
+          venue: eVenue.trim(),
+          fee: feeNum,
+          feeLabel: feeNum > 0 ? `₹${feeNum}/- (Free for IFDA Students)` : 'Free for IFDA Students',
+          banner: eBanner.trim() || ASSETS.EVENT_RUNWAY,
+          description: eDesc.trim() || 'Official IFDA showcase & fashion workshop.',
+          gallery: cleanedGallery,
+        }
+      : {
+          id: makeSafeDocId('evt', eName),
+          name: eName.trim(),
+          subtitle: eSubtitle.trim() || 'IFDA Signature Fashion Event',
+          date: eDate.trim(),
+          time: eTime.trim(),
+          location: eLocation.trim() || 'IFDA Campus',
+          venue: eVenue.trim(),
+          fee: feeNum,
+          feeLabel: feeNum > 0 ? `₹${feeNum}/- (Free for IFDA Students)` : 'Free for IFDA Students',
+          organizer: 'IFDA – Institute of Fashion Design & Art',
+          status: 'upcoming',
+          featuredOnHome: true,
+          banner: eBanner.trim() || ASSETS.EVENT_RUNWAY,
+          description: eDesc.trim() || 'Official IFDA showcase & fashion workshop.',
+          highlights: ['Live runway & student showcase', 'Participation certificate for all attendees'],
+          gallery: cleanedGallery,
+          isPublished: true,
+        };
+    await saveEvent(item, !editingEvent);
+    openEventEditor();
+  };
+
+  const openProductEditor = (prod?: ShopProduct) => {
+    if (prod) {
+      setEditingProduct(prod);
+      setPName(prod.name);
+      setPCategory(prod.category);
+      setPPrice(String(prod.price));
+      setPOriginalPrice(prod.mrp ? String(prod.mrp) : '');
+      setPDesc(prod.description);
+      setPImage(prod.image);
+      setPInStock(prod.inStock);
+    } else {
+      setEditingProduct(null);
+      setPName('');
+      setPCategory('Design Kits');
+      setPPrice('');
+      setPOriginalPrice('');
+      setPDesc('');
+      setPImage('');
+      setPInStock(true);
+    }
+  };
+
+  const handleSaveShopProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pName.trim() || !pPrice) return;
+    const priceNum = Math.max(0, Number(pPrice) || 0);
+    const origNum = Number(pOriginalPrice) || 0;
+    const item: ShopProduct = {
+      id: editingProduct ? editingProduct.id : makeSafeDocId('prod', pName),
+      name: pName.trim(),
+      category: pCategory,
+      price: priceNum,
+      mrp: origNum > priceNum ? origNum : undefined,
+      description: pDesc.trim() || 'Official IFDA fashion studio product.',
+      image: pImage.trim() || ASSETS.COURSE_CFD,
+      inStock: pInStock,
       isPublished: true,
     };
-    await saveEvent(item, true);
-    setEName('');
-    setESubtitle('');
-    setEDesc('');
+    await saveShopProduct(item, !editingProduct);
+    openProductEditor();
   };
 
   const handleIssueCertificate = async (e: React.FormEvent) => {
@@ -904,7 +1078,7 @@ export const AdminDashboardPage: React.FC = () => {
         year: 'numeric',
       }),
       grade: certGrade,
-      directorName: 'Dr. Kavita Malhotra',
+      directorName: certDirectorName.trim() || instituteConfig.directorName || 'Director, IFDA',
       credentialHash: `VERIFIED-${certNo}`,
     });
     setCertStudentName('');
@@ -1031,11 +1205,11 @@ export const AdminDashboardPage: React.FC = () => {
                   { label: 'Online Tests', value: onlineTests.length, target: 'tests' as AdminSection },
                   { label: 'Events', value: events.length, target: 'events' as AdminSection },
                   { label: 'Admissions', value: allAdmissions.length, target: 'admissions' as AdminSection },
-                  { label: 'Support Tickets', value: allTickets.length, target: 'support' as AdminSection },
+                  { label: 'Shop Orders', value: allShopOrders.length, target: 'shop' as AdminSection },
                   {
-                    label: adminRole === 'main-admin' ? 'Co-Admins' : 'Students',
-                    value: adminRole === 'main-admin' ? coAdmins.length : allStudents.length,
-                    target: (adminRole === 'main-admin' ? 'coadmins' : 'admissions') as AdminSection,
+                    label: adminRole === 'main-admin' ? 'Co-Admins' : 'Support Tickets',
+                    value: adminRole === 'main-admin' ? coAdmins.length : allTickets.length,
+                    target: (adminRole === 'main-admin' ? 'coadmins' : 'support') as AdminSection,
                   },
                 ].map((kpi) => (
                   <button
@@ -1307,7 +1481,7 @@ export const AdminDashboardPage: React.FC = () => {
               {courseFormOpen && (
                 <form
                   onSubmit={handleSaveCourse}
-                  className="bg-white rounded-xl p-5 border border-[#A50050]/30 space-y-3.5"
+                  className="bg-white rounded-xl p-5 border border-[#A50050]/30 space-y-4"
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold">
@@ -1319,92 +1493,230 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      value={cCode}
-                      onChange={(e) => setCCode(e.target.value)}
-                      placeholder="Short Code (e.g. CFD)"
-                      required
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <input
-                      value={cName}
-                      onChange={(e) => setCName(e.target.value)}
-                      placeholder="Full Course Title"
-                      required
-                      className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <select
-                      value={cCategory}
-                      onChange={(e) => setCCategory(e.target.value as CourseItem['category'])}
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
-                    >
-                      <option>Fashion Design</option>
-                      <option>Boutique Management</option>
-                      <option>Dress Making</option>
-                      <option>Textile Design</option>
-                      <option>Interior Design</option>
-                    </select>
-                    <input
-                      value={cDuration}
-                      onChange={(e) => setCDuration(e.target.value)}
-                      placeholder="Duration (e.g. 6 Months)"
-                      required
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <input
-                      value={cFaculty}
-                      onChange={(e) => setCFaculty(e.target.value)}
-                      placeholder="Lead Faculty Name"
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <input
-                      type="number"
-                      value={cFees}
-                      onChange={(e) => setCFees(e.target.value)}
-                      placeholder="Total Fees (INR)"
-                      required
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <input
-                      type="number"
-                      value={cAdmFee}
-                      onChange={(e) => setCAdmFee(e.target.value)}
-                      placeholder="Admission Fee (INR)"
-                      required
-                      className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <label className="flex items-center gap-2 text-xs font-semibold px-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Short Code *
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={cFeatured}
-                        onChange={(e) => setCFeatured(e.target.checked)}
+                        value={cCode}
+                        onChange={(e) => setCCode(e.target.value)}
+                        placeholder="e.g. CFD"
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                       />
-                      Show on Home Grid
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Full Course Title *
+                      </label>
+                      <input
+                        value={cName}
+                        onChange={(e) => setCName(e.target.value)}
+                        placeholder="e.g. Certificate in Fashion Design"
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Category
+                      </label>
+                      <select
+                        value={cCategory}
+                        onChange={(e) => setCCategory(e.target.value as CourseItem['category'])}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                      >
+                        <option>Fashion Design</option>
+                        <option>Boutique Management</option>
+                        <option>Dress Making</option>
+                        <option>Textile Design</option>
+                        <option>Interior Design</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Duration *
+                      </label>
+                      <input
+                        value={cDuration}
+                        onChange={(e) => setCDuration(e.target.value)}
+                        placeholder="e.g. 6 Months"
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
+                    <div className="flex items-end pb-2">
+                      <label className="flex items-center gap-2 text-xs font-semibold px-2">
+                        <input
+                          type="checkbox"
+                          checked={cFeatured}
+                          onChange={(e) => setCFeatured(e.target.checked)}
+                        />
+                        Show on Home Grid
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Course Fees & Installment Setup */}
+                  <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-2.5">
+                    <p className="text-xs font-bold text-[#A50050]">
+                      Course Fee &amp; Installment Plan
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Total Course Fee (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={cFees}
+                          onChange={(e) => setCFees(e.target.value)}
+                          placeholder="e.g. 45000"
+                          required
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Admission / 1st Installment (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={cAdmFee}
+                          onChange={(e) => setCAdmFee(e.target.value)}
+                          placeholder="e.g. 5000"
+                          required
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Total Installments (1–6)
+                        </label>
+                        <select
+                          value={cInstallments}
+                          onChange={(e) => setCInstallments(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/15 text-sm"
+                        >
+                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                            <option key={n} value={String(n)}>
+                              {n === 1 ? '1 (Full Payment Only)' : `${n} Installments`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Lead Faculty Details (Name, Role, Education, Experience, Photo Upload) */}
+                  <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-2.5">
+                    <p className="text-xs font-bold text-[#A50050]">
+                      Lead Faculty Details (Photo, Name &amp; Education)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Lead Faculty Name *
+                        </label>
+                        <input
+                          value={cFaculty}
+                          onChange={(e) => setCFaculty(e.target.value)}
+                          placeholder="e.g. Prof. Anjali Verma"
+                          required
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Designation / Role
+                        </label>
+                        <input
+                          value={cFacultyRole}
+                          onChange={(e) => setCFacultyRole(e.target.value)}
+                          placeholder="e.g. Senior Fashion Faculty"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Education / Qualification
+                        </label>
+                        <input
+                          value={cFacultyQual}
+                          onChange={(e) => setCFacultyQual(e.target.value)}
+                          placeholder="e.g. M.Des Fashion Design, NIFT"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Experience
+                        </label>
+                        <input
+                          value={cFacultyExp}
+                          onChange={(e) => setCFacultyExp(e.target.value)}
+                          placeholder="e.g. 12+ Years Industry Experience"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 pt-1">
+                      {cFacultyPhoto && (
+                        <img
+                          src={cFacultyPhoto}
+                          alt="Faculty preview"
+                          className="w-11 h-11 rounded-full object-cover border border-black/15 shrink-0"
+                        />
+                      )}
+                      <input
+                        value={cFacultyPhoto}
+                        onChange={(e) => setCFacultyPhoto(e.target.value)}
+                        placeholder="Faculty Photo URL (or click Upload Faculty Photo)"
+                        className="flex-1 w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                      />
+                      <CloudinaryUploadBtn
+                        accept="image/*"
+                        resourceType="image"
+                        label="Upload Faculty Photo"
+                        onUploaded={setCFacultyPhoto}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                      Course Cover Image
                     </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        value={cImage}
+                        onChange={(e) => setCImage(e.target.value)}
+                        placeholder="Cloudinary Cover Image URL"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                      <CloudinaryUploadBtn
+                        accept="image/*"
+                        resourceType="image"
+                        label="Upload Cover"
+                        onUploaded={setCImage}
+                      />
+                    </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      value={cImage}
-                      onChange={(e) => setCImage(e.target.value)}
-                      placeholder="Cloudinary Cover Image URL"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                    />
-                    <CloudinaryUploadBtn
-                      accept="image/*"
-                      resourceType="image"
-                      label="Upload Cover"
-                      onUploaded={setCImage}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                      Course Description
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={cDesc}
+                      onChange={(e) => setCDesc(e.target.value)}
+                      placeholder="Course overview, skills covered, and career outcomes..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                     />
                   </div>
-
-                  <textarea
-                    rows={3}
-                    value={cDesc}
-                    onChange={(e) => setCDesc(e.target.value)}
-                    placeholder="Course description..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                  />
 
                   <button
                     type="submit"
@@ -1440,8 +1752,12 @@ export const AdminDashboardPage: React.FC = () => {
                               {course.shortCode} · {course.name}
                             </p>
                             <p className="text-xs text-[#666] tabular-nums">
-                              {course.category} · {course.duration} · {course.feesFormatted} ·{' '}
-                              {totalLessons} Lessons
+                              {course.duration} · Fee: {course.feesFormatted} · 1st Inst: ₹
+                              {course.admissionFee.toLocaleString('en-IN')} (
+                              {course.installmentsCount || 3} inst.) · {totalLessons} Lessons
+                            </p>
+                            <p className="text-[11px] text-[#777] truncate">
+                              Faculty: {course.faculty?.name} ({course.faculty?.qualification})
                             </p>
                           </div>
                         </div>
@@ -1517,8 +1833,8 @@ export const AdminDashboardPage: React.FC = () => {
                               className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
                             />
                             <CloudinaryUploadBtn
-                              accept=".pdf"
-                              resourceType="raw"
+                              accept=".pdf,application/pdf"
+                              resourceType="auto"
                               label="Upload PDF"
                               onUploaded={setLNotesUrl}
                             />
@@ -1798,8 +2114,8 @@ export const AdminDashboardPage: React.FC = () => {
                     className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                   <CloudinaryUploadBtn
-                    accept=".pdf"
-                    resourceType="raw"
+                    accept=".pdf,application/pdf"
+                    resourceType="auto"
                     label="Upload PDF"
                     onUploaded={setMPdfUrl}
                   />
@@ -1976,20 +2292,53 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* ================= SECTION: EVENTS ================= */}
+          {/* ================= SECTION: EVENTS & GALLERY ================= */}
           {section === 'events' && (
             <div className="space-y-5">
-              <h1 className="text-xl font-bold text-[#181818]">Fashion Events &amp; Workshops</h1>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">
+                    Fashion Events &amp; Event Photo Gallery
+                  </h1>
+                  <p className="text-xs text-[#666]">
+                    Upload only actual photos of each event into its Event Gallery.
+                  </p>
+                </div>
+                {editingEvent && (
+                  <button
+                    type="button"
+                    onClick={() => openEventEditor()}
+                    className="px-3.5 py-2 rounded-xl border border-black/15 bg-white text-xs font-semibold"
+                  >
+                    + Create New Event
+                  </button>
+                )}
+              </div>
 
               <form
-                onSubmit={handleCreateEvent}
-                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3"
+                onSubmit={handleSaveEvent}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3.5"
               >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[#181818]">
+                    {editingEvent ? `Editing Event: ${editingEvent.name}` : 'Create New Event'}
+                  </h2>
+                  {editingEvent && (
+                    <button
+                      type="button"
+                      onClick={() => openEventEditor()}
+                      className="text-xs text-[#666] hover:text-[#181818]"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     value={eName}
                     onChange={(e) => setEName(e.target.value)}
-                    placeholder="Event Name"
+                    placeholder="Event Name *"
                     required
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
@@ -2002,14 +2351,20 @@ export const AdminDashboardPage: React.FC = () => {
                   <input
                     value={eDate}
                     onChange={(e) => setEDate(e.target.value)}
-                    placeholder="Date"
+                    placeholder="Date *"
                     required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={eTime}
+                    onChange={(e) => setETime(e.target.value)}
+                    placeholder="Time (e.g. 5:00 PM)"
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                   <input
                     value={eLocation}
                     onChange={(e) => setELocation(e.target.value)}
-                    placeholder="City / Location"
+                    placeholder="City / Location *"
                     required
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
@@ -2021,17 +2376,19 @@ export const AdminDashboardPage: React.FC = () => {
                   />
                   <input
                     type="number"
+                    min={0}
                     value={eFee}
                     onChange={(e) => setEFee(e.target.value)}
                     placeholder="Fee (0 for Free)"
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                 </div>
+
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     value={eBanner}
                     onChange={(e) => setEBanner(e.target.value)}
-                    placeholder="Cloudinary Banner Image URL"
+                    placeholder="Event Cover Banner URL"
                     className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                   <CloudinaryUploadBtn
@@ -2041,6 +2398,73 @@ export const AdminDashboardPage: React.FC = () => {
                     onUploaded={setEBanner}
                   />
                 </div>
+
+                {/* Event-only Gallery Photo Manager */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#A50050] flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Event Gallery Photos ({eGallery.length})
+                    </p>
+                    <CloudinaryUploadBtn
+                      accept="image/*"
+                      resourceType="image"
+                      label="Upload Event Photo"
+                      onUploaded={(url) => setEGallery((prev) => [...prev, url])}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={eGalleryUrlInput}
+                      onChange={(e) => setEGalleryUrlInput(e.target.value)}
+                      placeholder="Or paste an event photo URL and tap Add..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!eGalleryUrlInput.trim()) return;
+                        setEGallery((prev) => [...prev, eGalleryUrlInput.trim()]);
+                        setEGalleryUrlInput('');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#181818] text-white text-xs font-semibold shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+                  {eGallery.length === 0 ? (
+                    <p className="text-[11px] text-[#666]">
+                      No gallery photos uploaded yet. Only photos added here will show in this
+                      event&rsquo;s Gallery.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
+                      {eGallery.map((photoUrl, idx) => (
+                        <div
+                          key={`${photoUrl}-${idx}`}
+                          className="relative h-20 rounded-lg overflow-hidden bg-black border border-black/10"
+                        >
+                          <img
+                            src={photoUrl}
+                            alt={`Event photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEGallery((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Remove event photo"
+                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <textarea
                   rows={2}
                   value={eDesc}
@@ -2048,11 +2472,12 @@ export const AdminDashboardPage: React.FC = () => {
                   placeholder="Event description..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                 />
+
                 <button
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
                 >
-                  Publish Event
+                  {editingEvent ? 'Update Event & Gallery' : 'Publish Event'}
                 </button>
               </form>
 
@@ -2062,31 +2487,41 @@ export const AdminDashboardPage: React.FC = () => {
                     key={ev.id}
                     className="bg-white rounded-xl p-4 border border-black/[0.08] flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <p className="text-sm font-bold">{ev.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold truncate">{ev.name}</p>
                       <p className="text-xs text-[#666]">
-                        {ev.date} · {ev.location} ·{' '}
+                        {ev.date} · {ev.location} · {(ev.gallery || []).length} Gallery Photos ·{' '}
                         {allEventRegistrations.filter((r) => r.eventId === ev.id).length} Registered
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteEvent(ev.id)}
-                      className="p-2 rounded-lg text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEventEditor(ev)}
+                        className="px-3 py-1.5 rounded-lg border border-black/15 text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteEvent(ev.id)}
+                        className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* ================= SECTION: ADMISSIONS & CERTIFICATES ================= */}
+          {/* ================= SECTION: ADMISSIONS, FEES & CERTIFICATES ================= */}
           {section === 'admissions' && (
             <div className="space-y-6">
               <h1 className="text-xl font-bold text-[#181818]">
-                Student Admissions &amp; Verified Certificates
+                Admissions, Fee Installments &amp; Certificates
               </h1>
 
               {/* Issue Certificate Form */}
@@ -2121,14 +2556,14 @@ export const AdminDashboardPage: React.FC = () => {
                   <input
                     value={certStudentName}
                     onChange={(e) => setCertStudentName(e.target.value)}
-                    placeholder="Student Full Name"
+                    placeholder="Student Full Name *"
                     required
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                   <input
                     value={certCourseName}
                     onChange={(e) => setCertCourseName(e.target.value)}
-                    placeholder="Completed Course Name"
+                    placeholder="Completed Course Name *"
                     required
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
@@ -2137,6 +2572,13 @@ export const AdminDashboardPage: React.FC = () => {
                     onChange={(e) => setCertGrade(e.target.value)}
                     placeholder="Grade (e.g. Distinction A+)"
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={certDirectorName}
+                    onChange={(e) => setCertDirectorName(e.target.value)}
+                    placeholder="Director Name on Certificate *"
+                    required
+                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                   />
                 </div>
                 <button
@@ -2165,7 +2607,7 @@ export const AdminDashboardPage: React.FC = () => {
                         key={adm.id}
                         className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div>
+                        <div className="space-y-1">
                           <p className="text-sm font-bold">
                             {adm.fullName} · <span className="text-[#A50050]">{adm.courseName}</span>
                           </p>
@@ -2173,6 +2615,32 @@ export const AdminDashboardPage: React.FC = () => {
                             {adm.mobile} · {adm.email} · {adm.city} · Status:{' '}
                             <span className="font-bold text-[#181818]">{adm.status}</span>
                           </p>
+                          {(adm.paymentPlan || adm.utrNumber || adm.amountPaidNow) && (
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5">
+                              <span className="px-2 py-0.5 rounded-md bg-[#F9E4EF] text-[#A50050] font-semibold">
+                                {adm.paymentPlan === 'full' ? 'Full Fee' : 'Installment Plan'}
+                                {adm.amountPaidNow
+                                  ? ` · ₹${adm.amountPaidNow.toLocaleString('en-IN')}`
+                                  : ''}
+                              </span>
+                              {adm.utrNumber && (
+                                <span className="font-mono text-[#333] bg-[#F4EEF1] px-2 py-0.5 rounded-md">
+                                  UTR: {adm.utrNumber}
+                                </span>
+                              )}
+                              {adm.paymentScreenshotUrl && (
+                                <a
+                                  href={adm.paymentScreenshotUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#A50050] font-semibold underline"
+                                >
+                                  View Payment Proof
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
@@ -2180,7 +2648,7 @@ export const AdminDashboardPage: React.FC = () => {
                             onClick={() => updateAdmissionStatus(adm.id, 'Approved')}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
                           >
-                            Approve
+                            Approve &amp; Verify 1st Payment
                           </button>
                           <button
                             type="button"
@@ -2190,6 +2658,323 @@ export const AdminDashboardPage: React.FC = () => {
                             Reject
                           </button>
                         </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Fee & Installment Verification Queue */}
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06]">
+                  <h2 className="text-sm font-bold">
+                    Fee &amp; Installment Payments ({allPayments.length})
+                  </h2>
+                </div>
+                {allPayments.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">
+                    No fee or installment payments recorded yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {allPayments.map((pay) => (
+                      <div
+                        key={pay.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold text-[#181818]">
+                            {pay.title}{' '}
+                            <span className="text-[#A50050] tabular-nums">
+                              · ₹{pay.amount.toLocaleString('en-IN')}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#666]">
+                            {pay.studentName || 'Student'} · {pay.date}
+                            {pay.installmentNumber && pay.installmentsTotal
+                              ? ` · Installment ${pay.installmentNumber}/${pay.installmentsTotal}`
+                              : ''}{' '}
+                            ·{' '}
+                            <span
+                              className={`font-bold ${
+                                pay.status === 'Paid' ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {pay.status}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            {pay.utrNumber && (
+                              <span className="font-mono bg-[#F4EEF1] px-2 py-0.5 rounded-md">
+                                UTR: {pay.utrNumber}
+                              </span>
+                            )}
+                            {pay.paymentScreenshotUrl && (
+                              <a
+                                href={pay.paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[#A50050] font-semibold underline"
+                              >
+                                View Receipt Screenshot
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {pay.status !== 'Paid' ? (
+                            <button
+                              type="button"
+                              onClick={() => updatePaymentStatus(pay.id, 'Paid')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                            >
+                              Verify &amp; Mark Paid
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => updatePaymentStatus(pay.id, 'Pending')}
+                              className="px-3 py-1.5 rounded-lg border border-black/15 text-xs font-semibold text-[#444]"
+                            >
+                              Mark Pending
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: IFDA SHOP & ORDERS ================= */}
+          {section === 'shop' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">IFDA Shop &amp; Orders</h1>
+                  <p className="text-xs text-[#666]">
+                    Publish fashion kits, pattern tools, books &amp; apparel for students and track
+                    their orders.
+                  </p>
+                </div>
+                {editingProduct && (
+                  <button
+                    type="button"
+                    onClick={() => openProductEditor()}
+                    className="px-3.5 py-2 rounded-xl border border-black/15 bg-white text-xs font-semibold"
+                  >
+                    + Add New Product
+                  </button>
+                )}
+              </div>
+
+              <form
+                onSubmit={handleSaveShopProduct}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3.5"
+              >
+                <h2 className="text-sm font-bold text-[#181818] flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-[#A50050]" />
+                  {editingProduct ? `Edit Product: ${editingProduct.name}` : 'Add Shop Product'}
+                </h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={pName}
+                    onChange={(e) => setPName(e.target.value)}
+                    placeholder="Product Name (e.g. Professional Pattern Drafting Kit) *"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <select
+                    value={pCategory}
+                    onChange={(e) => setPCategory(e.target.value as ShopProduct['category'])}
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option value="Design Kits">Design Kits</option>
+                    <option value="Fabrics & Tools">Fabrics &amp; Tools</option>
+                    <option value="Books & Guides">Books &amp; Guides</option>
+                    <option value="Apparel & Merch">Apparel &amp; Merch</option>
+                    <option value="Accessories">Accessories</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    value={pPrice}
+                    onChange={(e) => setPPrice(e.target.value)}
+                    placeholder="Selling Price (₹) *"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={pOriginalPrice}
+                    onChange={(e) => setPOriginalPrice(e.target.value)}
+                    placeholder="Original MRP (₹) — Optional"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={pImage}
+                    onChange={(e) => setPImage(e.target.value)}
+                    placeholder="Product Image URL"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <CloudinaryUploadBtn
+                    accept="image/*"
+                    resourceType="image"
+                    label="Upload Product Photo"
+                    onUploaded={setPImage}
+                  />
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={pDesc}
+                  onChange={(e) => setPDesc(e.target.value)}
+                  placeholder="Product details, contents, sizes..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+
+                <div className="flex items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={pInStock}
+                      onChange={(e) => setPInStock(e.target.checked)}
+                    />
+                    In Stock &amp; Available
+                  </label>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                  >
+                    {editingProduct ? 'Update Product' : 'Publish Product'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Shop Products List */}
+              <div className="space-y-2.5">
+                <h2 className="text-sm font-bold text-[#181818]">
+                  Published Products ({shopProducts.length})
+                </h2>
+                {shopProducts.length === 0 ? (
+                  <div className="bg-white rounded-xl p-6 border border-black/[0.08] text-center text-xs text-[#666]">
+                    No products added to IFDA Shop yet.
+                  </div>
+                ) : (
+                  shopProducts.map((prod) => (
+                    <div
+                      key={prod.id}
+                      className="bg-white rounded-xl p-4 border border-black/[0.08] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-14 h-14 rounded-lg overflow-hidden bg-[#FAF7F9] shrink-0">
+                          <SafeImage
+                            src={prod.image}
+                            alt={prod.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#181818] truncate">{prod.name}</p>
+                          <p className="text-xs text-[#666] tabular-nums">
+                            {prod.category} · ₹{prod.price.toLocaleString('en-IN')}
+                            {prod.mrp ? ` (MRP ₹${prod.mrp})` : ''} ·{' '}
+                            <span
+                              className={
+                                prod.inStock ? 'text-emerald-700 font-semibold' : 'text-red-600'
+                              }
+                            >
+                              {prod.inStock ? 'In Stock' : 'Out of Stock'}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openProductEditor(prod)}
+                          className="px-3 py-1.5 rounded-lg border border-black/15 text-xs font-semibold"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteShopProduct(prod.id)}
+                          className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Student Shop Orders */}
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06]">
+                  <h2 className="text-sm font-bold">Student Shop Orders ({allShopOrders.length})</h2>
+                </div>
+                {allShopOrders.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">No shop orders placed yet.</p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {allShopOrders.map((ord) => (
+                      <div
+                        key={ord.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold text-[#181818]">
+                            {ord.productName} × {ord.quantity}{' '}
+                            <span className="text-[#A50050] tabular-nums">
+                              · ₹{ord.totalAmount.toLocaleString('en-IN')}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#666]">
+                            {ord.studentName} · {ord.phone} · {ord.paymentMethod}
+                          </p>
+                          <p className="text-[11px] text-[#555]">Address: {ord.shippingAddress}</p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            {ord.utrNumber && (
+                              <span className="font-mono bg-[#F4EEF1] px-2 py-0.5 rounded-md">
+                                UTR: {ord.utrNumber}
+                              </span>
+                            )}
+                            {ord.paymentScreenshotUrl && (
+                              <a
+                                href={ord.paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[#A50050] font-semibold underline"
+                              >
+                                Payment Proof <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        <select
+                          value={ord.status}
+                          onChange={(e) =>
+                            updateShopOrderStatus(ord.id, e.target.value as ShopOrder['status'])
+                          }
+                          className="px-3 py-2 rounded-xl border border-black/15 text-xs font-semibold bg-white shrink-0"
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Confirmed">Confirmed</option>
+                          <option value="Shipped">Shipped</option>
+                          <option value="Delivered">Delivered</option>
+                          <option value="Cancelled">Cancelled</option>
+                        </select>
                       </div>
                     ))}
                   </div>
@@ -2270,6 +3055,17 @@ export const AdminDashboardPage: React.FC = () => {
                         </div>
                         <p className="text-sm font-bold">{tkt.subject}</p>
                         <p className="text-xs text-[#555]">{tkt.description}</p>
+                        {tkt.attachmentName && /^https?:\/\//i.test(tkt.attachmentName) && (
+                          <a
+                            href={tkt.attachmentName}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#A50050] underline"
+                          >
+                            View Attached Screenshot
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                         <div className="flex flex-col sm:flex-row gap-2 pt-1">
                           <input
                             value={replyMap[tkt.id] ?? tkt.reply ?? ''}
@@ -2301,58 +3097,59 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* ================= SECTION: CLOUDINARY & SETTINGS ================= */}
+          {/* ================= SECTION: SETTINGS, SUPPORT, UPI & HEADER SLIDESHOW ================= */}
           {section === 'settings' && (
-            <div className="space-y-5 max-w-2xl">
+            <div className="space-y-6 max-w-3xl">
               <div>
                 <h1 className="text-xl font-bold text-[#181818]">
-                  Cloudinary &amp; Institute Configuration
+                  Institute Settings, Support, UPI &amp; Header Slideshow
                 </h1>
                 <p className="text-xs text-[#666] mt-0.5">
-                  Configure your free Cloudinary Cloud Name &amp; Unsigned Upload Preset for direct
-                  1-click image, PDF, and lecture video uploads (or paste Cloudinary links manually
-                  anytime).
+                  Edit Support contact details, Certificate Director name, UPI Payment QR/ID,
+                  Cloudinary config, and the Home Header Slideshow banners — updates go live
+                  immediately.
                 </p>
               </div>
 
+              {/* Form 1: Support, Director, UPI & Cloudinary */}
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await saveInstituteConfig({
-                    cloudinaryCloudName: cloudName.trim(),
-                    cloudinaryUploadPreset: uploadPreset.trim(),
+                    cloudinaryCloudName: cloudName.trim() || DEFAULT_CLOUDINARY_CLOUD_NAME,
+                    cloudinaryUploadPreset: uploadPreset.trim() || DEFAULT_CLOUDINARY_UPLOAD_PRESET,
                     institutePhone: instPhone.trim(),
+                    instituteWhatsApp: instWhatsApp.trim(),
                     instituteEmail: instEmail.trim(),
+                    supportHours: supportHours.trim(),
+                    instituteAddress: instAddress.trim(),
+                    directorName: directorName.trim(),
+                    upiId: upiId.trim(),
+                    paymentQrUrl: paymentQrUrl.trim(),
+                    paymentNote: paymentNote.trim(),
                   });
                 }}
                 className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
               >
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Cloudinary Cloud Name</label>
-                  <input
-                    value={cloudName}
-                    onChange={(e) => setCloudName(e.target.value)}
-                    placeholder="e.g. dxyz123abc"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Cloudinary Unsigned Upload Preset
-                  </label>
-                  <input
-                    value={uploadPreset}
-                    onChange={(e) => setUploadPreset(e.target.value)}
-                    placeholder="e.g. ifda_unsigned_uploads"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                  />
-                </div>
+                <h2 className="text-sm font-bold text-[#A50050]">
+                  1. Support Contact &amp; Certificate Director
+                </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Support Helpline</label>
+                    <label className="block text-xs font-semibold mb-1">Support Helpline Phone</label>
                     <input
                       value={instPhone}
                       onChange={(e) => setInstPhone(e.target.value)}
+                      placeholder="+91 97206 90868"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">WhatsApp Number</label>
+                    <input
+                      value={instWhatsApp}
+                      onChange={(e) => setInstWhatsApp(e.target.value)}
+                      placeholder="919720690868"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                     />
                   </div>
@@ -2361,8 +3158,114 @@ export const AdminDashboardPage: React.FC = () => {
                     <input
                       value={instEmail}
                       onChange={(e) => setInstEmail(e.target.value)}
+                      placeholder="help@ifda.in"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Support Hours</label>
+                    <input
+                      value={supportHours}
+                      onChange={(e) => setSupportHours(e.target.value)}
+                      placeholder="Mon–Sat, 9 AM – 7 PM"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold mb-1">Institute Address</label>
+                    <input
+                      value={instAddress}
+                      onChange={(e) => setInstAddress(e.target.value)}
+                      placeholder="Campus address shown on Support page (optional)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold mb-1">
+                      Default Certificate Director Name
+                    </label>
+                    <input
+                      value={directorName}
+                      onChange={(e) => setDirectorName(e.target.value)}
+                      placeholder="e.g. Director, IFDA"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-black/[0.06] space-y-3">
+                  <h2 className="text-sm font-bold text-[#A50050]">
+                    2. Fee Payment &amp; Shop UPI Details
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Institute UPI ID</label>
+                      <input
+                        value={upiId}
+                        onChange={(e) => setUpiId(e.target.value)}
+                        placeholder="e.g. ifda@okicici"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Payment Note</label>
+                      <input
+                        value={paymentNote}
+                        onChange={(e) => setPaymentNote(e.target.value)}
+                        placeholder="Pay via UPI & enter UTR number"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">UPI QR Code Image</label>
+                    <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                      {paymentQrUrl && (
+                        <img
+                          src={paymentQrUrl}
+                          alt="UPI QR preview"
+                          className="w-12 h-12 rounded-lg object-contain border border-black/10 bg-white shrink-0"
+                        />
+                      )}
+                      <input
+                        value={paymentQrUrl}
+                        onChange={(e) => setPaymentQrUrl(e.target.value)}
+                        placeholder="UPI QR Image URL (or Upload QR)"
+                        className="flex-1 w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                      <CloudinaryUploadBtn
+                        accept="image/*"
+                        resourceType="image"
+                        label="Upload QR"
+                        onUploaded={setPaymentQrUrl}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-black/[0.06] space-y-3">
+                  <h2 className="text-sm font-bold text-[#A50050]">
+                    3. Cloudinary Direct Upload (Pre-configured)
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Cloud Name</label>
+                      <input
+                        value={cloudName}
+                        onChange={(e) => setCloudName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        Unsigned Upload Preset
+                      </label>
+                      <input
+                        value={uploadPreset}
+                        onChange={(e) => setUploadPreset(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2370,9 +3273,186 @@ export const AdminDashboardPage: React.FC = () => {
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
                 >
-                  Save Configuration
+                  Save Support, UPI &amp; Cloudinary Settings
                 </button>
               </form>
+
+              {/* Form 2: Home Header Slideshow Manager */}
+              <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#A50050]">
+                      4. Home Header Slideshow Banners ({slidesDraft.length})
+                    </h2>
+                    <p className="text-xs text-[#666]">
+                      Customize the rotating hero banners shown at the top of the Student Home Page.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSlidesDraft((prev) => [
+                        ...prev,
+                        {
+                          id: makeSafeDocId('slide'),
+                          badge: 'IFDA New Batch',
+                          headingPrefix: 'Admissions Open',
+                          headingBrand: 'IFDA',
+                          subheading: 'Learn Fashion Design, Boutique & Couture.',
+                          ctaLabel: 'Explore Courses',
+                          targetScreen: 'all-courses',
+                          image: ASSETS.HERO_1,
+                        },
+                      ])
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Slide
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {slidesDraft.map((slide, idx) => (
+                    <div
+                      key={slide.id}
+                      className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.08] space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-[#181818]">Slide #{idx + 1}</p>
+                        {slidesDraft.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSlidesDraft((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-xs font-semibold text-red-600 inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          value={slide.badge}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) => (i === idx ? { ...s, badge: e.target.value } : s))
+                            )
+                          }
+                          placeholder="Top Badge (e.g. Admissions Open 2026)"
+                          className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <input
+                          value={slide.headingPrefix}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, headingPrefix: e.target.value } : s
+                              )
+                            )
+                          }
+                          placeholder="Heading Text"
+                          className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <input
+                          value={slide.headingBrand}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, headingBrand: e.target.value } : s
+                              )
+                            )
+                          }
+                          placeholder="Gold Accent Text (e.g. IFDA)"
+                          className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <input
+                          value={slide.ctaLabel}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, ctaLabel: e.target.value } : s
+                              )
+                            )
+                          }
+                          placeholder="Button Label (e.g. Explore Courses)"
+                          className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <input
+                          value={slide.subheading}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, subheading: e.target.value } : s
+                              )
+                            )
+                          }
+                          placeholder="Short subheading"
+                          className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <select
+                          value={slide.targetScreen}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, targetScreen: e.target.value as ScreenId } : s
+                              )
+                            )
+                          }
+                          className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        >
+                          <option value="all-courses">Target: All Courses</option>
+                          <option value="live-classes">Target: Live Classes</option>
+                          <option value="events">Target: Events</option>
+                          <option value="shop">Target: IFDA Shop</option>
+                          <option value="study-materials">Target: Study Materials</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        {slide.image && (
+                          <img
+                            src={slide.image}
+                            alt={`Slide ${idx + 1}`}
+                            className="w-20 h-11 rounded-lg object-cover border border-black/15 shrink-0"
+                          />
+                        )}
+                        <input
+                          value={slide.image}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) => (i === idx ? { ...s, image: e.target.value } : s))
+                            )
+                          }
+                          placeholder="Slide Banner Image URL"
+                          className="flex-1 w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                        <CloudinaryUploadBtn
+                          accept="image/*"
+                          resourceType="image"
+                          label="Upload Banner"
+                          onUploaded={(url) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) => (i === idx ? { ...s, image: url } : s))
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void saveInstituteConfig({ heroSlides: slidesDraft })}
+                  className="px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold"
+                >
+                  Save Header Slideshow
+                </button>
+              </div>
             </div>
           )}
         </div>

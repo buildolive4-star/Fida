@@ -43,17 +43,24 @@ import {
   SettingsPage,
 } from './pages/ProfileAccountPages';
 import { AdminDashboardPage, AdminGatePage } from './pages/AdminPages';
+import { ShopPage } from './pages/ShopPage';
 
 const AppRouter: React.FC = () => {
-  const { route, settings } = useApp();
+  const { route, settings, authReady, firebaseUser, adminRole } = useApp();
 
+  const isAuthenticated = Boolean(firebaseUser) || adminRole !== 'none';
   const isAuthScreen =
     route.screen === 'splash' || route.screen === 'login' || route.screen === 'register';
   const isAdminScreen =
     route.screen === 'admin-gate' || route.screen === 'admin-dashboard';
 
+  // Enforce mandatory sign-in/sign-up before accessing any student portal content
+  const blockedByAuth = authReady && !isAuthenticated && !isAuthScreen && !isAdminScreen;
+  const effectiveAuthView = isAuthScreen || blockedByAuth;
+
   const showMainHeader =
     !isAdminScreen &&
+    !blockedByAuth &&
     (route.screen === 'home' ||
       route.screen === 'my-courses' ||
       route.screen === 'events' ||
@@ -62,6 +69,9 @@ const AppRouter: React.FC = () => {
       route.screen === 'my-profile');
 
   const renderScreen = () => {
+    if (blockedByAuth) {
+      return <LoginPage />;
+    }
     switch (route.screen) {
       case 'splash':
         return <SplashScreen />;
@@ -121,6 +131,8 @@ const AppRouter: React.FC = () => {
         return <AttendancePage />;
       case 'fashion-portfolio':
         return <FashionPortfolioPage />;
+      case 'shop':
+        return <ShopPage />;
       case 'settings':
         return <SettingsPage />;
       case 'admin-gate':
@@ -164,7 +176,7 @@ const AppRouter: React.FC = () => {
         <main className="flex-1 flex flex-col">{renderScreen()}</main>
 
         {/* Section 7: Fixed/Sticky Bottom Navigation Bar (6 Exact Tabs) */}
-        {!isAuthScreen && <BottomNavBar />}
+        {!effectiveAuthView && <BottomNavBar />}
 
         {/* Slide-Out Left Hamburger Navigation Drawer */}
         <NavigationDrawer />

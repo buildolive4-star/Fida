@@ -61,14 +61,22 @@
     },
     "InstituteConfig": {
       "title": "InstituteConfig",
-      "description": "Institute-wide Cloudinary unsigned upload configuration and public support details.",
+      "description": "Institute-wide Cloudinary unsigned upload configuration, public support details, UPI payment details, director name, and home header slideshow.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
         "cloudinaryCloudName": { "type": "string", "maxLength": 120 },
         "cloudinaryUploadPreset": { "type": "string", "maxLength": 120 },
         "institutePhone": { "type": "string", "maxLength": 40 },
+        "instituteWhatsApp": { "type": "string", "maxLength": 40 },
         "instituteEmail": { "type": "string", "maxLength": 160 },
+        "supportHours": { "type": "string", "maxLength": 120 },
+        "instituteAddress": { "type": "string", "maxLength": 300 },
+        "directorName": { "type": "string", "maxLength": 120 },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "paymentQrUrl": { "type": "string", "maxLength": 600 },
+        "paymentNote": { "type": "string", "maxLength": 400 },
+        "heroSlides": { "type": "array" },
         "isPublic": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -88,6 +96,7 @@
         "fees": { "type": "number" },
         "feesFormatted": { "type": "string", "maxLength": 40 },
         "admissionFee": { "type": "number" },
+        "installmentsCount": { "type": "number" },
         "rating": { "type": "number" },
         "studentsCount": { "type": "number" },
         "mode": { "type": "string", "maxLength": 60 },
@@ -228,6 +237,12 @@
         "idProofFile": { "type": "string", "maxLength": 500 },
         "eduCertFile": { "type": "string", "maxLength": 500 },
         "admissionFee": { "type": "number" },
+        "paymentPlan": { "type": "string", "enum": ["full", "installment"] },
+        "installmentsTotal": { "type": "number" },
+        "amountPaidNow": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 80 },
+        "utrNumber": { "type": "string", "maxLength": 100 },
+        "paymentScreenshotUrl": { "type": "string", "maxLength": 600 },
         "status": { "type": "string", "enum": ["Submitted", "Approved", "Rejected"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -354,18 +369,23 @@
     },
     "Payment": {
       "title": "Payment",
-      "description": "Student fee payment receipt record.",
+      "description": "Student fee payment and installment receipt record.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "userId": { "type": "string", "maxLength": 128 },
         "studentName": { "type": "string", "maxLength": 120 },
+        "courseId": { "type": "string", "maxLength": 128 },
         "receiptNo": { "type": "string", "maxLength": 80 },
         "title": { "type": "string", "maxLength": 180 },
         "amount": { "type": "number" },
         "date": { "type": "string", "maxLength": 60 },
         "method": { "type": "string", "maxLength": 80 },
         "status": { "type": "string", "enum": ["Paid", "Pending"] },
+        "installmentNumber": { "type": "number" },
+        "installmentsTotal": { "type": "number" },
+        "utrNumber": { "type": "string", "maxLength": 100 },
+        "paymentScreenshotUrl": { "type": "string", "maxLength": 600 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "receiptNo", "title", "amount", "status", "createdAt"]
@@ -448,6 +468,50 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "roomId", "senderUid", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "ShopProduct": {
+      "title": "ShopProduct",
+      "description": "IFDA Shop catalog product managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 60 },
+        "price": { "type": "number" },
+        "mrp": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1500 },
+        "image": { "type": "string", "maxLength": 600 },
+        "inStock": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "price", "inStock", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ShopOrder": {
+      "title": "ShopOrder",
+      "description": "Student order placed in the IFDA Shop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "productImage": { "type": "string", "maxLength": 600 },
+        "quantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "shippingAddress": { "type": "string", "maxLength": 400 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "Cash on Delivery"] },
+        "utrNumber": { "type": "string", "maxLength": 100 },
+        "paymentScreenshotUrl": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"] },
+        "orderedAtLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "studentName", "productId", "productName", "quantity", "totalAmount", "shippingAddress", "phone", "paymentMethod", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -542,6 +606,14 @@
     "/webrtcRooms/{roomId}/messages/{msgId}": {
       "schema": { "$ref": "#/entities/WebrtcMessage" },
       "description": "Real-time live classroom chat messages."
+    },
+    "/shopProducts/{productId}": {
+      "schema": { "$ref": "#/entities/ShopProduct" },
+      "description": "Published IFDA Shop catalog products."
+    },
+    "/shopOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/ShopOrder" },
+      "description": "Student IFDA Shop orders isolated per user and manageable by admins."
     }
   }
 }

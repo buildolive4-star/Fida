@@ -9,6 +9,7 @@ import {
   MonitorUp,
   PhoneOff,
   Radio,
+  RefreshCw,
   Send,
   Square,
   Users,
@@ -73,6 +74,7 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [screenSharing, setScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordedBlobUrl, setRecordedBlobUrl] = useState<string | null>(null);
@@ -122,7 +124,7 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
   useEffect(() => {
     const user = auth.currentUser;
     if (!user) {
-      setErrorMsg('Please sign in with Google to join or host WebRTC live studio sessions.');
+      setErrorMsg('Please sign in to join or host WebRTC live studio sessions.');
       return;
     }
 
@@ -135,13 +137,32 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
 
     const startHost = async () => {
       try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            'Camera API unavailable in this browser/WebView. Please grant Camera & Microphone permission in Android App Settings or use HTTPS.'
+          );
+        }
+
         let stream: MediaStream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: true,
+          });
         } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          setCamOn(false);
-          setStatusText('Audio-only broadcast active (camera unavailable).');
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          } catch {
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ video: true });
+              setMicOn(false);
+              setStatusText('Video-only broadcast active (microphone unavailable).');
+            } catch {
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              setCamOn(false);
+              setStatusText('Audio-only broadcast active (camera unavailable).');
+            }
+          }
         }
 
         if (cancelled) {
@@ -152,6 +173,7 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
         localStreamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
         }
 
         const roomDocRef = doc(db, 'webrtcRooms', roomId);
@@ -326,6 +348,7 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
             event.streams[0]?.getTracks().forEach((track) => remoteStream.addTrack(track));
             if (videoRef.current) {
               videoRef.current.srcObject = remoteStream;
+              videoRef.current.play().catch(() => {});
             }
             setStatusText('Connected to Live IFDA Studio');
           };
@@ -457,6 +480,45 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
       t.enabled = !camOn;
     });
     setCamOn(!camOn);
+  };
+
+  const switchCamera = async () => {
+    if (mode !== 'host' || !navigator.mediaDevices?.getUserMedia) return;
+    const nextMode: 'user' | 'environment' = facingMode === 'user' ? 'environment' : 'user';
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: nextMode } },
+        audio: false,
+      });
+      const newVideoTrack = nextStream.getVideoTracks()[0];
+      if (!newVideoTrack) return;
+
+      const currentStream = localStreamRef.current;
+      if (currentStream) {
+        currentStream.getVideoTracks().forEach((oldTrack) => {
+          oldTrack.stop();
+          currentStream.removeTrack(oldTrack);
+        });
+        currentStream.addTrack(newVideoTrack);
+      } else {
+        localStreamRef.current = nextStream;
+      }
+
+      peerConnectionsRef.current.forEach((pc) => {
+        const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (sender) sender.replaceTrack(newVideoTrack).catch(() => {});
+      });
+
+      if (videoRef.current && localStreamRef.current) {
+        videoRef.current.srcObject = localStreamRef.current;
+        videoRef.current.play().catch(() => {});
+      }
+      setFacingMode(nextMode);
+      setCamOn(true);
+      setErrorMsg('');
+    } catch {
+      setErrorMsg('Unable to switch camera on this device.');
+    }
   };
 
   const toggleScreenShare = async () => {
@@ -678,6 +740,14 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
                 >
                   {camOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                   {camOn ? 'Cam On' : 'Cam Off'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void switchCamera()}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-white/15 text-white"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Flip Cam
                 </button>
                 <button
                   type="button"

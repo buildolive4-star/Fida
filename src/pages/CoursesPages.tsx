@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   FileUp,
   GraduationCap,
   IndianRupee,
@@ -13,6 +14,7 @@ import {
   Search,
   Share2,
   Star,
+  Upload,
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -404,34 +406,55 @@ export const AdmissionFormPage: React.FC = () => {
     idProofFile: '',
     eduCertFile: '',
     selectedCourseId: initialCourseId,
+    paymentPlan: 'installment' as 'full' | 'installment',
+    paymentMethod: 'UPI / QR Transfer',
+    utrNumber: '',
+    paymentScreenshotUrl: '',
   });
 
   const selectedCourse = courses.find((c) => c.id === form.selectedCourseId) || courses[0];
 
+  const installmentsAvailable = selectedCourse
+    ? selectedCourse.installmentsCount && selectedCourse.installmentsCount > 1
+      ? selectedCourse.installmentsCount
+      : selectedCourse.fees > selectedCourse.admissionFee && selectedCourse.admissionFee > 0
+      ? 3
+      : 1
+    : 1;
+
+  const effectivePlan: 'full' | 'installment' =
+    installmentsAvailable > 1 ? form.paymentPlan : 'full';
+  const amountDueNow = selectedCourse
+    ? effectivePlan === 'full'
+      ? selectedCourse.fees
+      : selectedCourse.admissionFee > 0
+      ? selectedCourse.admissionFee
+      : Math.ceil(selectedCourse.fees / installmentsAvailable)
+    : 0;
+  const remainingBalance = selectedCourse ? Math.max(0, selectedCourse.fees - amountDueNow) : 0;
+  const remainingCount = effectivePlan === 'installment' ? Math.max(0, installmentsAvailable - 1) : 0;
+  const perInstallmentAmt =
+    remainingCount > 0 ? Math.ceil(remainingBalance / remainingCount) : 0;
+
   const handleDocFileChange = async (
-    key: 'photoFile' | 'idProofFile' | 'eduCertFile',
+    key: 'photoFile' | 'idProofFile' | 'eduCertFile' | 'paymentScreenshotUrl',
     file?: File
   ) => {
     if (!file) return;
-    if (instituteConfig.cloudinaryCloudName && instituteConfig.cloudinaryUploadPreset) {
-      setUploadingKey(key);
-      try {
-        const secureUrl = await uploadToCloudinary(
-          file,
-          instituteConfig.cloudinaryCloudName,
-          instituteConfig.cloudinaryUploadPreset,
-          'auto'
-        );
-        setForm((prev) => ({ ...prev, [key]: secureUrl }));
-        showToast(`${file.name} uploaded to Cloudinary.`);
-      } catch (err) {
-        setForm((prev) => ({ ...prev, [key]: file.name }));
-        showToast(err instanceof Error ? err.message : 'Saved filename locally.');
-      } finally {
-        setUploadingKey(null);
-      }
-    } else {
-      setForm((prev) => ({ ...prev, [key]: file.name }));
+    setUploadingKey(key);
+    try {
+      const secureUrl = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName,
+        instituteConfig.cloudinaryUploadPreset,
+        key === 'paymentScreenshotUrl' ? 'image' : 'auto'
+      );
+      setForm((prev) => ({ ...prev, [key]: secureUrl }));
+      showToast(`${file.name} uploaded to Cloudinary!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Upload failed. Please retry.');
+    } finally {
+      setUploadingKey(null);
     }
   };
 
@@ -446,6 +469,12 @@ export const AdmissionFormPage: React.FC = () => {
     }
     if (step === 3 && (!form.qualification.trim() || !form.schoolCollege.trim())) {
       setError('Please enter your Highest Qualification and School/College.');
+      return false;
+    }
+    if (step === 5 && amountDueNow > 0 && form.utrNumber.trim().length < 6) {
+      setError(
+        'Fee payment is mandatory for admission. Please pay via UPI/QR and enter your 12-digit UTR / Transaction ID (min 6 characters).'
+      );
       return false;
     }
     setError('');
@@ -481,13 +510,19 @@ export const AdmissionFormPage: React.FC = () => {
         photoFile: form.photoFile,
         idProofFile: form.idProofFile,
         eduCertFile: form.eduCertFile,
+        paymentPlan: effectivePlan,
+        installmentsTotal: effectivePlan === 'full' ? 1 : installmentsAvailable,
+        amountPaidNow: amountDueNow,
+        paymentMethod: form.paymentMethod,
+        utrNumber: form.utrNumber.trim(),
+        paymentScreenshotUrl: form.paymentScreenshotUrl,
       });
       if (ok) {
         setApplicationRef(
           `IFDA-ADM-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 899)}`
         );
         setSubmitted(true);
-        showToast('Admission Form submitted successfully!');
+        showToast('Admission & fee payment submitted for Admin verification!');
       }
     } finally {
       setSubmitting(false);
@@ -506,17 +541,17 @@ export const AdmissionFormPage: React.FC = () => {
   if (submitted) {
     return (
       <div className="min-h-full bg-white pb-10">
-        <SubPageHeader title="Admission Confirmed" onBack={() => navigate('my-courses')} />
+        <SubPageHeader title="Admission Submitted" onBack={() => navigate('my-courses')} />
         <div className="px-5 py-10 max-w-md mx-auto text-center">
           <div className="w-16 h-16 rounded-full bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="w-9 h-9" />
           </div>
           <h1 className="text-2xl font-bold text-[#181818]">Admission Submitted!</h1>
           <p className="text-sm text-[#555] mt-2 leading-relaxed">
-            Congratulations <span className="font-semibold text-[#181818]">{form.fullName}</span>!
-            Your enrollment for{' '}
-            <span className="font-semibold text-[#A50050]">{selectedCourse.name}</span> has been
-            confirmed and added to your learning dashboard.
+            Thank you <span className="font-semibold text-[#181818]">{form.fullName}</span>! Your
+            admission and fee payment for{' '}
+            <span className="font-semibold text-[#A50050]">{selectedCourse.name}</span> have been
+            received and sent to IFDA Admin for verification.
           </p>
 
           <div className="mt-6 bg-[#FAF7F9] rounded-2xl p-4 text-left border border-black/[0.06] space-y-2 text-xs">
@@ -529,31 +564,45 @@ export const AdmissionFormPage: React.FC = () => {
               <span className="font-semibold text-[#181818]">{selectedCourse.shortCode}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#666]">Duration</span>
-              <span className="font-semibold text-[#181818]">{selectedCourse.duration}</span>
+              <span className="text-[#666]">Payment Plan</span>
+              <span className="font-semibold text-[#181818]">
+                {effectivePlan === 'full'
+                  ? 'Full Course Fee'
+                  : `${installmentsAvailable} Installments`}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#666]">Admission Registration</span>
+              <span className="text-[#666]">Amount Paid Now</span>
               <span className="font-bold text-[#A50050] tabular-nums">
-                ₹{selectedCourse.admissionFee.toLocaleString()}/- (Paid)
+                ₹{amountDueNow.toLocaleString('en-IN')}/-
               </span>
+            </div>
+            {form.utrNumber && (
+              <div className="flex justify-between">
+                <span className="text-[#666]">UTR Reference</span>
+                <span className="font-mono font-semibold text-[#181818]">{form.utrNumber}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-[#666]">Payment Status</span>
+              <span className="font-bold text-amber-700">Pending Admin Verification</span>
             </div>
           </div>
 
           <div className="mt-6 flex flex-col gap-2.5">
             <button
               type="button"
-              onClick={() => navigate('my-courses')}
+              onClick={() => navigate('my-payments')}
               className="w-full py-3.5 rounded-xl bg-[#A50050] text-white text-sm font-semibold shadow-md"
             >
-              Open My Courses
+              View Installments &amp; Payments
             </button>
             <button
               type="button"
-              onClick={() => navigate('home')}
+              onClick={() => navigate('my-courses')}
               className="w-full py-3 rounded-xl bg-[#F9E4EF] text-[#A50050] text-sm font-semibold"
             >
-              Back to Home Dashboard
+              Open My Courses
             </button>
           </div>
         </div>
@@ -561,7 +610,7 @@ export const AdmissionFormPage: React.FC = () => {
     );
   }
 
-  const stepLabels = ['Personal', 'Contact', 'Education', 'Documents', 'Course'];
+  const stepLabels = ['Personal', 'Contact', 'Education', 'Documents', 'Fee Pay'];
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-10">
@@ -804,7 +853,9 @@ export const AdmissionFormPage: React.FC = () => {
 
           {step === 5 && (
             <div className="space-y-4">
-              <h2 className="text-base font-bold text-[#181818]">Step 5: Course &amp; Fee Summary</h2>
+              <h2 className="text-base font-bold text-[#181818]">
+                Step 5: Fee Payment &amp; Installment Plan
+              </h2>
               <div>
                 <label className="block text-xs font-semibold mb-1">Selected Course</label>
                 <select
@@ -814,49 +865,193 @@ export const AdmissionFormPage: React.FC = () => {
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.duration})
+                      {c.name} ({c.duration}) — {c.feesFormatted}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="rounded-2xl bg-[#F9E4EF]/65 border border-[#A50050]/20 p-4 space-y-2.5 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-[#555]">Course Duration</span>
-                  <span className="font-semibold text-[#181818]">{selectedCourse.duration}</span>
+              {/* Payment Plan Selector */}
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Choose Payment Plan *</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, paymentPlan: 'full' })}
+                    className={`p-3 rounded-xl border text-left transition ${
+                      effectivePlan === 'full'
+                        ? 'bg-[#F9E4EF] border-[#A50050] ring-1 ring-[#A50050]'
+                        : 'bg-white border-black/15'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-[#181818]">Full Course Fee</p>
+                    <p className="text-sm font-extrabold text-[#A50050] mt-0.5 tabular-nums">
+                      ₹{selectedCourse.fees.toLocaleString('en-IN')}/-
+                    </p>
+                    <p className="text-[11px] text-[#666] mt-0.5">One-time complete payment</p>
+                  </button>
+
+                  {installmentsAvailable > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, paymentPlan: 'installment' })}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        effectivePlan === 'installment'
+                          ? 'bg-[#F9E4EF] border-[#A50050] ring-1 ring-[#A50050]'
+                          : 'bg-white border-black/15'
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-[#181818]">
+                        Installment Plan ({installmentsAvailable} Parts)
+                      </p>
+                      <p className="text-sm font-extrabold text-[#A50050] mt-0.5 tabular-nums">
+                        Pay ₹{amountDueNow.toLocaleString('en-IN')}/- Now
+                      </p>
+                      <p className="text-[11px] text-[#666] mt-0.5">
+                        +{remainingCount} monthly × ₹{perInstallmentAmt.toLocaleString('en-IN')}
+                      </p>
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              {/* Breakdown Summary */}
+              <div className="rounded-2xl bg-[#FAF7F9] border border-black/[0.08] p-4 space-y-2 text-xs sm:text-sm">
                 <div className="flex justify-between">
                   <span className="text-[#555]">Total Course Fees</span>
                   <span className="font-semibold text-[#181818] tabular-nums">
                     {selectedCourse.feesFormatted}
                   </span>
                 </div>
-                <div className="flex justify-between pt-2 border-t border-[#A50050]/15">
-                  <span className="font-semibold text-[#181818]">Admission Registration Fee</span>
+                {effectivePlan === 'installment' && remainingCount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#555]">
+                      Remaining ({remainingCount} Installments)
+                    </span>
+                    <span className="font-semibold text-[#181818] tabular-nums">
+                      ₹{remainingBalance.toLocaleString('en-IN')}/-
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-2 border-t border-black/[0.08]">
+                  <span className="font-bold text-[#181818]">
+                    {effectivePlan === 'full' ? 'Payable Now (Full Fee)' : 'Installment 1 Payable Now'}
+                  </span>
                   <span className="font-extrabold text-[#A50050] tabular-nums">
-                    ₹{selectedCourse.admissionFee.toLocaleString()}/-
+                    ₹{amountDueNow.toLocaleString('en-IN')}/-
                   </span>
                 </div>
               </div>
+
+              {/* Mandatory UPI / QR Fee Payment Details */}
+              {amountDueNow > 0 && (
+                <div className="rounded-2xl bg-[#FFF6FA] border border-[#A50050]/25 p-4 space-y-3">
+                  <p className="text-xs font-bold text-[#A50050] uppercase tracking-wider">
+                    Step A: Pay ₹{amountDueNow.toLocaleString('en-IN')}/- via UPI / QR Code
+                  </p>
+
+                  {instituteConfig.paymentQrUrl && (
+                    <div className="w-40 h-40 mx-auto rounded-xl overflow-hidden bg-white p-2 border border-black/10">
+                      <SafeImage
+                        src={instituteConfig.paymentQrUrl}
+                        alt="IFDA Fee Payment QR"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  )}
+
+                  {instituteConfig.upiId ? (
+                    <div className="flex items-center justify-between gap-2 bg-white px-3 py-2.5 rounded-xl border border-black/10">
+                      <span className="text-xs font-mono font-bold text-[#181818] truncate">
+                        UPI ID: {instituteConfig.upiId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(instituteConfig.upiId || '').catch(() => {});
+                          showToast('IFDA UPI ID copied!');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#555]">
+                      Pay directly to IFDA official UPI / Bank account (Contact:{' '}
+                      {instituteConfig.institutePhone}) and enter your UTR number below.
+                    </p>
+                  )}
+
+                  {instituteConfig.paymentNote && (
+                    <p className="text-[11px] text-[#555] leading-relaxed">
+                      {instituteConfig.paymentNote}
+                    </p>
+                  )}
+
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#181818] mb-1">
+                        Payment Method *
+                      </label>
+                      <select
+                        value={form.paymentMethod}
+                        onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
+                        className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/15 text-xs focus:outline-none focus:border-[#A50050]"
+                      >
+                        <option value="UPI / QR Transfer">UPI / QR Transfer (GPay / PhonePe / Paytm)</option>
+                        <option value="Bank Transfer (IMPS/NEFT)">Bank Transfer (IMPS / NEFT)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#181818] mb-1">
+                        UTR / Transaction Reference ID * (Required to Submit)
+                      </label>
+                      <input
+                        value={form.utrNumber}
+                        onChange={(e) => setForm({ ...form, utrNumber: e.target.value })}
+                        placeholder="e.g. 432198765432"
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/15 text-sm font-mono focus:outline-none focus:border-[#A50050]"
+                      />
+                    </div>
+
+                    <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white border border-dashed border-[#A50050]/40 cursor-pointer">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Upload className="w-4 h-4 text-[#A50050] shrink-0" />
+                        <span className="text-xs font-medium text-[#333] truncate">
+                          {form.paymentScreenshotUrl
+                            ? 'Payment screenshot uploaded ✓'
+                            : 'Upload Payment Screenshot (Recommended)'}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-[#A50050] shrink-0">
+                        {uploadingKey === 'paymentScreenshotUrl' ? 'Uploading...' : 'Upload'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          void handleDocFileChange('paymentScreenshotUrl', e.target.files?.[0])
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-2 text-xs text-[#555] bg-[#FAF7F9] p-3 rounded-xl border border-black/[0.06]">
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#A50050] shrink-0" />
                   <span>
                     {firebaseUser
-                      ? 'Signed in: Your admission will sync directly with IFDA Admin.'
+                      ? 'Your admission & payment proof will sync directly with IFDA Admin.'
                       : 'Sign in inside the app to submit your admission directly to IFDA Admin.'}
                   </span>
                 </div>
-                {!firebaseUser && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('login')}
-                    className="px-3 py-1.5 rounded-lg bg-[#181818] text-white font-semibold whitespace-nowrap shrink-0"
-                  >
-                    Sign In
-                  </button>
-                )}
               </div>
             </div>
           )}

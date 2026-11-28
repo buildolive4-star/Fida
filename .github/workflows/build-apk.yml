@@ -109,18 +109,68 @@ jobs:
           print("Applied IFDA launcher icons and splash screens successfully.")
           PY
 
-      - name: Enable Native Android Screenshot & Screen Recording Prevention (FLAG_SECURE)
+      - name: Enable Native Android Security (FLAG_SECURE) & Live Camera/Mic Permissions
         run: |
+          python3 - <<'PY'
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          additions = [
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+              '    <uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
+          ]
+          missing = [line for line in additions if line.strip() not in xml]
+          if missing:
+              xml = xml.replace("<application", "\n".join(missing) + "\n\n    <application", 1)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(xml)
+          print("Patched AndroidManifest.xml with CAMERA & RECORD_AUDIO permissions.")
+          PY
+
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
-          echo "Patching $MAIN_ACT with FLAG_SECURE"
+          echo "Patching $MAIN_ACT with FLAG_SECURE + WebRTC WebView Camera/Mic permissions"
           cat > "$MAIN_ACT" <<'EOF'
           package com.ifda.studentapp;
 
+          import android.Manifest;
+          import android.content.pm.PackageManager;
           import android.os.Bundle;
           import android.view.WindowManager;
+          import android.webkit.PermissionRequest;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
+          import java.util.ArrayList;
+          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
+              private static final int MEDIA_PERMISSION_REQ = 1042;
+
+              private void ensureMediaPermissions() {
+                  String[] needed = new String[] {
+                      Manifest.permission.CAMERA,
+                      Manifest.permission.RECORD_AUDIO
+                  };
+                  List<String> toRequest = new ArrayList<>();
+                  for (String perm : needed) {
+                      if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                          toRequest.add(perm);
+                      }
+                  }
+                  if (!toRequest.isEmpty()) {
+                      ActivityCompat.requestPermissions(
+                          this,
+                          toRequest.toArray(new String[0]),
+                          MEDIA_PERMISSION_REQ
+                      );
+                  }
+              }
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
@@ -128,6 +178,19 @@ jobs:
                       WindowManager.LayoutParams.FLAG_SECURE,
                       WindowManager.LayoutParams.FLAG_SECURE
                   );
+                  ensureMediaPermissions();
+
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> {
+                                  ensureMediaPermissions();
+                                  request.grant(request.getResources());
+                              });
+                          }
+                      });
+                  }
               }
 
               @Override

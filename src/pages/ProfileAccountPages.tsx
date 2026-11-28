@@ -6,6 +6,7 @@ import {
   CalendarCheck2,
   CheckCheck,
   ChevronRight,
+  Copy,
   CreditCard,
   Download,
   Edit3,
@@ -325,12 +326,32 @@ export const MyProfilePage: React.FC = () => {
    SCREEN 26: EDIT PROFILE PAGE
 ============================================================ */
 export const EditProfilePage: React.FC = () => {
-  const { profile, updateProfile, goBack } = useApp();
+  const { profile, updateProfile, instituteConfig, showToast, goBack } = useApp();
   const [form, setForm] = useState(profile);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const handlePhotoUpload = async (file?: File) => {
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName,
+        instituteConfig.cloudinaryUploadPreset,
+        'image'
+      );
+      setForm((prev) => ({ ...prev, photo: url }));
+      showToast('Profile photo uploaded!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Photo upload failed.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile(form);
+    void updateProfile(form);
     goBack();
   };
 
@@ -342,14 +363,26 @@ export const EditProfilePage: React.FC = () => {
           onSubmit={handleSave}
           className="bg-white rounded-2xl p-5 border border-black/[0.06] space-y-3.5"
         >
-          <div className="flex items-center gap-4 pb-3 border-b border-black/[0.06]">
-            <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#A50050]/25">
-              <SafeImage src={form.photo} alt={form.name} className="w-full h-full object-cover" />
+          <div className="flex items-center justify-between gap-4 pb-3 border-b border-black/[0.06]">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#A50050]/25 shrink-0">
+                <SafeImage src={form.photo} alt={form.name} className="w-full h-full object-cover" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#181818] truncate">{form.name}</p>
+                <p className="text-xs font-mono text-[#A50050]">{form.studentId}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-bold text-[#181818]">{form.name}</p>
-              <p className="text-xs font-mono text-[#A50050]">{form.studentId}</p>
-            </div>
+            <label className="px-3 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0">
+              <Upload className="w-3.5 h-3.5" />
+              {uploadingPhoto ? 'Uploading...' : 'Change Photo'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handlePhotoUpload(e.target.files?.[0])}
+              />
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -440,27 +473,79 @@ export const EditProfilePage: React.FC = () => {
    SCREEN 27: MY PAYMENTS PAGE
 ============================================================ */
 export const MyPaymentsPage: React.FC = () => {
-  const { payments, showToast } = useApp();
-  const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const { payments, instituteConfig, submitInstallmentPayment, showToast } = useApp();
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [receiptUrl, setReceiptUrl] = useState('');
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const totalPaid = payments
+    .filter((p) => p.status === 'Paid')
+    .reduce((sum, p) => sum + p.amount, 0);
+  const totalPending = payments
+    .filter((p) => p.status !== 'Paid')
+    .reduce((sum, p) => sum + p.amount, 0);
+
+  const handleReceiptUpload = async (file?: File) => {
+    if (!file) return;
+    setUploadingReceipt(true);
+    try {
+      const url = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName,
+        instituteConfig.cloudinaryUploadPreset,
+        'image'
+      );
+      setReceiptUrl(url);
+      showToast('Payment screenshot uploaded!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Upload failed.');
+    } finally {
+      setUploadingReceipt(false);
+    }
+  };
+
+  const handlePaySubmit = async (paymentId: string) => {
+    setSubmitting(true);
+    try {
+      const ok = await submitInstallmentPayment(
+        paymentId,
+        'UPI / QR Transfer',
+        utrInput,
+        receiptUrl
+      );
+      if (ok) {
+        setPayingId(null);
+        setUtrInput('');
+        setReceiptUrl('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
-      <SubPageHeader title="My Payments & Receipts" />
+      <SubPageHeader title="My Payments & Installments" />
 
       <div className="px-4 py-4 space-y-4">
-        <div className="rounded-2xl bg-[#181818] text-white p-5 flex items-center justify-between">
+        <div className="rounded-2xl bg-[#181818] text-white p-5 grid grid-cols-2 gap-3 items-center">
           <div>
-            <p className="text-xs text-white/70">Total Fees Paid</p>
-            <p className="text-2xl font-extrabold text-[#D4A017] mt-1 tabular-nums">
-              ₹{totalPaid.toLocaleString()}/-
-            </p>
-            <p className="text-[11px] text-white/70 mt-1">
-              {payments.length > 0
-                ? `${payments.length} receipt${payments.length === 1 ? '' : 's'} recorded`
-                : 'No fee transactions yet'}
+            <p className="text-xs text-white/70">Verified Paid</p>
+            <p className="text-xl sm:text-2xl font-extrabold text-[#D4A017] mt-0.5 tabular-nums">
+              ₹{totalPaid.toLocaleString('en-IN')}/-
             </p>
           </div>
-          <FileCheck className="w-10 h-10 text-[#D4A017]/80" />
+          <div className="border-l border-white/15 pl-3 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs text-white/70">Pending / Due</p>
+              <p className="text-lg sm:text-xl font-extrabold text-[#F8DDEB] mt-0.5 tabular-nums">
+                ₹{totalPending.toLocaleString('en-IN')}/-
+              </p>
+            </div>
+            <FileCheck className="w-8 h-8 text-[#D4A017]/80 shrink-0 hidden sm:block" />
+          </div>
         </div>
 
         <div className="space-y-3">
@@ -469,39 +554,152 @@ export const MyPaymentsPage: React.FC = () => {
               <CreditCard className="w-9 h-9 text-[#A50050]/40 mx-auto mb-2" />
               <p className="text-sm font-semibold text-[#181818]">No payments recorded yet</p>
               <p className="text-xs text-[#666] mt-1">
-                Your admission and tuition fee receipts will appear here after enrollment.
+                Your admission fees and installment schedules will appear here after enrollment.
               </p>
             </div>
           ) : (
-            payments.map((pay) => (
-              <div
-                key={pay.id}
-                className="bg-white rounded-2xl p-4 border border-black/[0.06] flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-[11px] font-mono text-[#A50050] font-semibold">
-                    {pay.receiptNo}
-                  </p>
-                  <p className="text-sm font-bold text-[#181818] truncate mt-0.5">{pay.title}</p>
-                  <p className="text-xs text-[#666] mt-0.5">
-                    {pay.date} · {pay.method}
-                  </p>
+            payments.map((pay) => {
+              const isPaid = pay.status === 'Paid';
+              const hasSubmittedUtr = Boolean(pay.utrNumber && pay.utrNumber.trim().length > 0);
+              const isExpanded = payingId === pay.id;
+
+              return (
+                <div
+                  key={pay.id}
+                  className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-[11px] font-mono text-[#A50050] font-semibold">
+                          {pay.receiptNo}
+                        </p>
+                        {pay.installmentNumber && pay.installmentsTotal && pay.installmentsTotal > 1 && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#F9E4EF] text-[#A50050]">
+                            Installment {pay.installmentNumber}/{pay.installmentsTotal}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-bold text-[#181818] mt-1">{pay.title}</p>
+                      <p className="text-xs text-[#666] mt-0.5">
+                        {pay.date} · {pay.method}
+                      </p>
+                      {hasSubmittedUtr && (
+                        <p className="text-[11px] font-mono text-[#333] mt-0.5">
+                          UTR: {pay.utrNumber}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-extrabold text-[#181818] tabular-nums">
+                        ₹{pay.amount.toLocaleString('en-IN')}/-
+                      </p>
+                      <p
+                        className={`text-[11px] font-bold mt-1 ${
+                          isPaid
+                            ? 'text-emerald-700'
+                            : hasSubmittedUtr
+                            ? 'text-amber-700'
+                            : 'text-[#A50050]'
+                        }`}
+                      >
+                        {isPaid
+                          ? 'Paid ✓'
+                          : hasSubmittedUtr
+                          ? 'Verification Pending'
+                          : 'Payment Due'}
+                      </p>
+                      {isPaid ? (
+                        <button
+                          type="button"
+                          onClick={() => showToast(`Receipt ${pay.receiptNo} verified.`)}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A50050] hover:underline"
+                        >
+                          <Download className="w-3 h-3" />
+                          Receipt
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isExpanded) {
+                              setPayingId(null);
+                            } else {
+                              setPayingId(pay.id);
+                              setUtrInput(pay.utrNumber || '');
+                              setReceiptUrl(pay.paymentScreenshotUrl || '');
+                            }
+                          }}
+                          className="mt-1.5 px-3 py-1.5 rounded-lg bg-[#A50050] text-white text-[11px] font-semibold"
+                        >
+                          {isExpanded ? 'Close' : hasSubmittedUtr ? 'Update UTR' : 'Pay Now'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isPaid && isExpanded && (
+                    <div className="pt-3 border-t border-black/[0.06] space-y-2.5 bg-[#FFF6FA] p-3 rounded-xl">
+                      {instituteConfig.paymentQrUrl && (
+                        <div className="w-36 h-36 mx-auto rounded-xl overflow-hidden bg-white p-1.5 border border-black/10">
+                          <SafeImage
+                            src={instituteConfig.paymentQrUrl}
+                            alt="IFDA UPI QR"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                      )}
+                      {instituteConfig.upiId && (
+                        <div className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-black/10">
+                          <span className="text-xs font-mono font-bold truncate">
+                            UPI: {instituteConfig.upiId}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(instituteConfig.upiId || '').catch(() => {});
+                              showToast('UPI ID copied!');
+                            }}
+                            className="text-xs font-semibold text-[#A50050] inline-flex items-center gap-1 shrink-0"
+                          >
+                            <Copy className="w-3 h-3" /> Copy
+                          </button>
+                        </div>
+                      )}
+                      <input
+                        value={utrInput}
+                        onChange={(e) => setUtrInput(e.target.value)}
+                        placeholder="Enter 12-digit UTR / Transaction ID"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs font-mono"
+                      />
+                      <div className="flex items-center gap-2">
+                        <label className="flex-1 px-3 py-2 rounded-xl bg-white border border-dashed border-[#A50050]/40 text-xs font-medium text-[#333] cursor-pointer text-center">
+                          {uploadingReceipt
+                            ? 'Uploading...'
+                            : receiptUrl
+                            ? 'Screenshot Uploaded ✓'
+                            : 'Upload Receipt (Optional)'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => void handleReceiptUpload(e.target.files?.[0])}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handlePaySubmit(pay.id)}
+                          className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {submitting ? 'Saving...' : 'Submit UTR'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-extrabold text-[#181818] tabular-nums">
-                    ₹{pay.amount.toLocaleString()}/-
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => showToast(`Receipt ${pay.receiptNo} verified.`)}
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A50050] hover:underline"
-                  >
-                    <Download className="w-3 h-3" />
-                    Receipt
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -592,10 +790,6 @@ export const FashionPortfolioPage: React.FC = () => {
 
   const handleUploadImage = async (file?: File) => {
     if (!file) return;
-    if (!instituteConfig.cloudinaryCloudName || !instituteConfig.cloudinaryUploadPreset) {
-      showToast('Paste a Cloudinary image URL below (or ask Admin to configure Cloudinary Upload Preset).');
-      return;
-    }
     setUploading(true);
     try {
       const secureUrl = await uploadToCloudinary(
@@ -682,18 +876,16 @@ export const FashionPortfolioPage: React.FC = () => {
                 placeholder="Cloudinary Image URL (optional)"
                 className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
               />
-              {instituteConfig.cloudinaryCloudName && instituteConfig.cloudinaryUploadPreset && (
-                <label className="px-3 py-2.5 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  {uploading ? 'Uploading...' : 'Upload'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => void handleUploadImage(e.target.files?.[0])}
-                  />
-                </label>
-              )}
+              <label className="px-3 py-2.5 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0">
+                <Upload className="w-3.5 h-3.5" />
+                {uploading ? 'Uploading...' : 'Upload'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleUploadImage(e.target.files?.[0])}
+                />
+              </label>
             </div>
             <div className="flex gap-2">
               <button

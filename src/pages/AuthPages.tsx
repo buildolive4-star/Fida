@@ -21,17 +21,20 @@ import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
    SCREEN 1: ANIMATED WELCOME INTERFACE (SPLASH SCREEN)
 ============================================================ */
 export const SplashScreen: React.FC = () => {
-  const { navigate, firebaseUser, adminRole } = useApp();
+  const { navigate, firebaseUser, adminRole, authReady } = useApp();
   const [autoSkipped, setAutoSkipped] = useState(false);
   const tapTimesRef = useRef<number[]>([]);
 
+  const isSignedIn = Boolean(firebaseUser) || adminRole !== 'none';
+  const defaultTarget: 'home' | 'login' = isSignedIn ? 'home' : 'login';
+
   useEffect(() => {
-    if (autoSkipped) return;
+    if (autoSkipped || !authReady) return;
     const t = window.setTimeout(() => {
-      navigate('home');
-    }, 4200);
+      navigate(defaultTarget);
+    }, 3800);
     return () => window.clearTimeout(t);
-  }, [navigate, autoSkipped]);
+  }, [navigate, autoSkipped, authReady, defaultTarget]);
 
   const handleLogoTap = () => {
     const now = Date.now();
@@ -44,7 +47,7 @@ export const SplashScreen: React.FC = () => {
     }
   };
 
-  const enterApp = (target: 'home' | 'login') => {
+  const enterApp = (target: 'home' | 'login' | 'register') => {
     setAutoSkipped(true);
     navigate(target);
   };
@@ -76,19 +79,16 @@ export const SplashScreen: React.FC = () => {
         className="pointer-events-none absolute inset-4 sm:inset-6 border border-[#D4A017]/20 rounded-[26px]"
       />
 
-      {/* Top Row: Quiet Editorial Line + Skip */}
+      {/* Top Row: Skip (Right-aligned — removed New Delhi label) */}
       <motion.div
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full flex items-center justify-between"
+        className="relative z-10 w-full flex items-center justify-end"
       >
-        <span className="text-[11px] font-medium tracking-[0.18em] uppercase text-[#E6C873]/85">
-          New Delhi · Est. IFDA
-        </span>
         <button
           type="button"
-          onClick={() => enterApp('home')}
+          onClick={() => enterApp(defaultTarget)}
           className="min-h-[40px] px-3.5 text-xs font-semibold text-white/80 hover:text-white transition-colors"
         >
           Skip →
@@ -151,9 +151,9 @@ export const SplashScreen: React.FC = () => {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, delay: 0.36, ease: [0.16, 1, 0.3, 1] }}
-          className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-white mt-1.5 [text-wrap:balance]"
+          className="font-serif text-4xl sm:text-5xl font-bold tracking-[0.12em] text-white mt-1.5"
         >
-          IFDA Fashion Atelier
+          IFDA
         </motion.h1>
 
         <motion.p
@@ -204,23 +204,33 @@ export const SplashScreen: React.FC = () => {
         transition={{ duration: 0.6, delay: 0.72, ease: [0.16, 1, 0.3, 1] }}
         className="relative z-10 w-full max-w-sm mx-auto space-y-3 pb-2"
       >
-        <button
-          type="button"
-          onClick={() => enterApp('home')}
-          className="w-full min-h-[48px] py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A50050] via-[#B80A5E] to-[#A50050] hover:brightness-110 text-white text-sm font-semibold shadow-[0_12px_32px_rgba(165,0,80,0.4)] border border-[#D4A017]/35 flex items-center justify-center gap-2 active:scale-[0.98] transition"
-        >
-          <span>Enter IFDA Portal</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-
-        {!firebaseUser && (
+        {isSignedIn ? (
           <button
             type="button"
-            onClick={() => enterApp('login')}
-            className="w-full min-h-[46px] py-3 px-6 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-white/90 text-xs sm:text-sm font-semibold border border-white/15 transition active:scale-[0.98]"
+            onClick={() => enterApp('home')}
+            className="w-full min-h-[48px] py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A50050] via-[#B80A5E] to-[#A50050] hover:brightness-110 text-white text-sm font-semibold shadow-[0_12px_32px_rgba(165,0,80,0.4)] border border-[#D4A017]/35 flex items-center justify-center gap-2 active:scale-[0.98] transition"
           >
-            Student Sign In
+            <span>Enter IFDA Portal</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => enterApp('register')}
+              className="w-full min-h-[48px] py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A50050] via-[#B80A5E] to-[#A50050] hover:brightness-110 text-white text-sm font-semibold shadow-[0_12px_32px_rgba(165,0,80,0.4)] border border-[#D4A017]/35 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+            >
+              <span>Create Student Account</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => enterApp('login')}
+              className="w-full min-h-[46px] py-3 px-6 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-white/90 text-xs sm:text-sm font-semibold border border-white/15 transition active:scale-[0.98]"
+            >
+              Already Registered? Sign In
+            </button>
+          </>
         )}
 
         {/* Slim Gold Progress Bar */}
@@ -431,16 +441,6 @@ export const LoginPage: React.FC = () => {
             className="font-semibold text-[#A50050] hover:underline"
           >
             Create Student Account
-          </button>
-        </div>
-
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            onClick={() => navigate('home')}
-            className="text-xs font-medium text-[#666] hover:text-[#181818]"
-          >
-            Browse Courses without Signing In →
           </button>
         </div>
       </div>

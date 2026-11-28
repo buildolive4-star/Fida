@@ -25,6 +25,7 @@ import { SUPPORT_FAQS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { SupportTicket } from '../types/app';
+import { uploadToCloudinary } from '../utils/cloudinary';
 
 /* ============================================================
    SCREEN 17: EVENTS & WORKSHOPS PAGE
@@ -155,6 +156,7 @@ export const EventDetailsPage: React.FC = () => {
   }
 
   const reg = registeredEvents.find((r) => r.eventId === event.id);
+  const galleryPhotos = (event.gallery || []).filter((g) => Boolean(g && g.trim()));
 
   return (
     <div className="flex-1 flex flex-col bg-[#FAF7F9]">
@@ -231,21 +233,31 @@ export const EventDetailsPage: React.FC = () => {
           </ul>
         </div>
 
-        {/* Event Gallery */}
-        <div className="bg-white rounded-2xl p-4 border border-black/[0.06]">
-          <h2 className="text-base font-bold text-[#181818] mb-3">Event Gallery</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {event.gallery.map((img, i) => (
-              <div key={i} className="h-28 rounded-xl overflow-hidden bg-[#181818]">
-                <SafeImage
-                  src={img}
-                  alt={`${event.name} gallery ${i + 1}`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            ))}
+        {/* Event Gallery (only displays photos actually uploaded for this event) */}
+        {galleryPhotos.length > 0 && (
+          <div className="bg-white rounded-2xl p-4 border border-black/[0.06]">
+            <h2 className="text-base font-bold text-[#181818] mb-3">
+              Event Gallery ({galleryPhotos.length})
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {galleryPhotos.map((img, i) => (
+                <a
+                  key={`${img}-${i}`}
+                  href={img}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block h-28 rounded-xl overflow-hidden bg-[#181818]"
+                >
+                  <SafeImage
+                    src={img}
+                    alt={`${event.name} gallery ${i + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </a>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Bottom Sticky Register CTA - sits flush above BottomNavBar */}
@@ -577,7 +589,7 @@ export const CertificatePreviewPage: React.FC = () => {
 
             <p className="text-xl font-extrabold tracking-tight text-[#A50050]">IFDA</p>
             <p className="text-[10px] font-bold tracking-[0.22em] uppercase text-[#181818]">
-              Institute of Fashion Design &amp; Art • New Delhi
+              Institute of Fashion Design &amp; Art
             </p>
 
             <div className="my-4 h-[1px] w-32 bg-gradient-to-r from-transparent via-[#D4A017] to-transparent mx-auto" />
@@ -653,15 +665,26 @@ export const CertificatePreviewPage: React.FC = () => {
    SCREEN 22: HELP & SUPPORT PAGE
 ============================================================ */
 export const SupportPage: React.FC = () => {
-  const { tickets, navigate, showToast } = useApp();
+  const { tickets, instituteConfig, navigate } = useApp();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const phoneDisplay = instituteConfig.institutePhone || '+91 97206 90868';
+  const phoneDial = phoneDisplay.replace(/[^+\d]/g, '');
+  const whatsappDigits = (
+    instituteConfig.instituteWhatsApp ||
+    instituteConfig.institutePhone ||
+    '919720690868'
+  ).replace(/\D/g, '');
+  const emailDisplay = instituteConfig.instituteEmail || 'help@ifda.in';
+  const supportHours = instituteConfig.supportHours || 'Mon–Sat, 9 AM – 7 PM';
+  const addressDisplay = instituteConfig.instituteAddress?.trim();
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
       <div className="bg-white border-b border-black/[0.06] px-4 py-4 flex items-center justify-between sticky top-0 z-20">
         <div>
           <h1 className="text-lg font-bold text-[#181818]">Help &amp; Support</h1>
-          <p className="text-xs text-[#666]">IFDA Student Care Desk • Mon–Sat, 9 AM – 7 PM</p>
+          <p className="text-xs text-[#666]">IFDA Student Care Desk • {supportHours}</p>
         </div>
         <button
           type="button"
@@ -674,42 +697,53 @@ export const SupportPage: React.FC = () => {
       </div>
 
       <div className="px-4 py-4 space-y-5">
-        {/* Direct Contact Cards */}
+        {/* Direct Contact Cards (Live from Admin Settings) */}
         <div className="grid grid-cols-3 gap-2.5">
-          {[
-            {
-              label: 'Call Support',
-              sub: '011-4582-9900',
-              icon: <Phone className="w-5 h-5" />,
-              msg: 'Dialing IFDA Student Helpline: +91 11 4582 9900',
-            },
-            {
-              label: 'WhatsApp',
-              sub: 'Instant Chat',
-              icon: <MessageCircle className="w-5 h-5" />,
-              msg: 'Opening IFDA WhatsApp Counseling Desk...',
-            },
-            {
-              label: 'Email Desk',
-              sub: 'help@ifda.in',
-              icon: <Mail className="w-5 h-5" />,
-              msg: 'Support email copied: help@ifda.in',
-            },
-          ].map((c) => (
-            <button
-              key={c.label}
-              type="button"
-              onClick={() => showToast(c.msg)}
-              className="bg-white rounded-2xl p-3.5 border border-black/[0.06] text-center hover:border-[#A50050]/40 transition active:scale-95"
-            >
-              <div className="w-10 h-10 rounded-full bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto mb-2">
-                {c.icon}
-              </div>
-              <p className="text-xs font-bold text-[#181818]">{c.label}</p>
-              <p className="text-[10.5px] text-[#666] mt-0.5 truncate">{c.sub}</p>
-            </button>
-          ))}
+          <a
+            href={`tel:${phoneDial}`}
+            className="bg-white rounded-2xl p-3.5 border border-black/[0.06] text-center hover:border-[#A50050]/40 transition active:scale-95 block"
+          >
+            <div className="w-10 h-10 rounded-full bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto mb-2">
+              <Phone className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-[#181818]">Call Support</p>
+            <p className="text-[10.5px] text-[#666] mt-0.5 truncate">{phoneDisplay}</p>
+          </a>
+
+          <a
+            href={`https://wa.me/${whatsappDigits}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-white rounded-2xl p-3.5 border border-black/[0.06] text-center hover:border-[#A50050]/40 transition active:scale-95 block"
+          >
+            <div className="w-10 h-10 rounded-full bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto mb-2">
+              <MessageCircle className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-[#181818]">WhatsApp</p>
+            <p className="text-[10.5px] text-[#666] mt-0.5 truncate">Instant Chat</p>
+          </a>
+
+          <a
+            href={`mailto:${emailDisplay}`}
+            className="bg-white rounded-2xl p-3.5 border border-black/[0.06] text-center hover:border-[#A50050]/40 transition active:scale-95 block"
+          >
+            <div className="w-10 h-10 rounded-full bg-[#F9E4EF] text-[#A50050] flex items-center justify-center mx-auto mb-2">
+              <Mail className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-[#181818]">Email Desk</p>
+            <p className="text-[10.5px] text-[#666] mt-0.5 truncate">{emailDisplay}</p>
+          </a>
         </div>
+
+        {addressDisplay && (
+          <div className="bg-white rounded-2xl px-4 py-3 border border-black/[0.06] flex items-start gap-2.5 text-xs text-[#444]">
+            <MapPin className="w-4 h-4 text-[#A50050] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#181818]">IFDA Campus Address</p>
+              <p className="mt-0.5 leading-relaxed">{addressDisplay}</p>
+            </div>
+          </div>
+        )}
 
         {/* My Tickets */}
         <section className="space-y-2.5">
@@ -805,11 +839,12 @@ export const SupportPage: React.FC = () => {
    SCREEN 23: CREATE SUPPORT TICKET PAGE
 ============================================================ */
 export const SupportTicketPage: React.FC = () => {
-  const { createTicket, navigate } = useApp();
+  const { createTicket, instituteConfig, navigate, showToast } = useApp();
   const [subject, setSubject] = useState('');
   const [category, setCategory] = useState<SupportTicket['category']>('Academics');
   const [description, setDescription] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [error, setError] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -891,24 +926,47 @@ export const SupportTicketPage: React.FC = () => {
             <div className="flex items-center gap-2.5 min-w-0">
               <Upload className="w-4 h-4 text-[#A50050] shrink-0" />
               <span className="text-xs font-medium text-[#333] truncate">
-                {attachmentName || 'Attach Screenshot / Image (Optional)'}
+                {uploadingAttachment
+                  ? 'Uploading screenshot...'
+                  : attachmentName
+                  ? 'Screenshot uploaded ✓'
+                  : 'Attach Screenshot / Image (Optional)'}
               </span>
             </div>
-            <span className="text-xs font-semibold text-[#A50050] shrink-0">Browse</span>
+            <span className="text-xs font-semibold text-[#A50050] shrink-0">
+              {uploadingAttachment ? 'Wait...' : 'Upload'}
+            </span>
             <input
               type="file"
               accept="image/*"
+              disabled={uploadingAttachment}
               className="hidden"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const f = e.target.files?.[0];
-                if (f) setAttachmentName(f.name);
+                if (!f) return;
+                setUploadingAttachment(true);
+                try {
+                  const url = await uploadToCloudinary(
+                    f,
+                    instituteConfig.cloudinaryCloudName,
+                    instituteConfig.cloudinaryUploadPreset,
+                    'image'
+                  );
+                  setAttachmentName(url);
+                  showToast('Screenshot uploaded successfully!');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Screenshot upload failed.');
+                } finally {
+                  setUploadingAttachment(false);
+                  e.target.value = '';
+                }
               }}
             />
           </label>
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || uploadingAttachment}
             className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md disabled:opacity-60"
           >
             {submitting ? 'Submitting Ticket...' : 'Submit Ticket'}

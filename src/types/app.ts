@@ -28,6 +28,7 @@ export type ScreenId =
   | 'my-payments'
   | 'attendance'
   | 'fashion-portfolio'
+  | 'shop'
   | 'settings'
   | 'admin-gate'
   | 'admin-dashboard';
@@ -49,6 +50,7 @@ export type CoAdminPermission =
   | 'exams'
   | 'events'
   | 'admissions'
+  | 'shop'
   | 'support';
 
 export interface RouteState {
@@ -108,6 +110,7 @@ export interface CourseItem {
   fees: number;
   feesFormatted: string;
   admissionFee: number;
+  installmentsCount?: number;
   rating: number;
   studentsCount: number;
   mode: 'Online / Offline / Hybrid' | 'Offline / Hybrid' | 'Online / Hybrid';
@@ -306,12 +309,17 @@ export interface PaymentRecord {
   id: string;
   userId?: string;
   studentName?: string;
+  courseId?: string;
   receiptNo: string;
   title: string;
   amount: number;
   date: string;
   method: string;
   status: 'Paid' | 'Pending';
+  installmentNumber?: number;
+  installmentsTotal?: number;
+  utrNumber?: string;
+  paymentScreenshotUrl?: string;
 }
 
 export interface AttendanceRecord {
@@ -365,7 +373,15 @@ export interface InstituteConfig {
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
   institutePhone: string;
+  instituteWhatsApp: string;
   instituteEmail: string;
+  supportHours: string;
+  instituteAddress: string;
+  directorName: string;
+  upiId: string;
+  paymentQrUrl: string;
+  paymentNote: string;
+  heroSlides: HeroSlide[];
   isPublic: boolean;
 }
 
@@ -393,6 +409,42 @@ export interface AdmissionRecord {
   idProofFile: string;
   eduCertFile: string;
   admissionFee: number;
+  paymentPlan?: 'full' | 'installment';
+  installmentsTotal?: number;
+  amountPaidNow?: number;
+  paymentMethod?: string;
+  utrNumber?: string;
+  paymentScreenshotUrl?: string;
   status: 'Submitted' | 'Approved' | 'Rejected';
   createdAtLabel?: string;
+}
+
+export interface ShopProduct {
+  id: string;
+  name: string;
+  category: 'Design Kits' | 'Fabrics & Tools' | 'Books & Guides' | 'Apparel & Merch' | 'Accessories';
+  price: number;
+  mrp?: number;
+  description: string;
+  image: string;
+  inStock: boolean;
+  isPublished?: boolean;
+}
+
+export interface ShopOrder {
+  id: string;
+  userId: string;
+  studentName: string;
+  productId: string;
+  productName: string;
+  productImage: string;
+  quantity: number;
+  totalAmount: number;
+  shippingAddress: string;
+  phone: string;
+  paymentMethod: 'UPI' | 'Cash on Delivery';
+  utrNumber?: string;
+  paymentScreenshotUrl?: string;
+  status: 'Pending' | 'Confirmed' | 'Shipped' | 'Delivered' | 'Cancelled';
+  orderedAtLabel: string;
 }
