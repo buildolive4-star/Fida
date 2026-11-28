@@ -543,7 +543,7 @@ export const CertificatesPage: React.FC = () => {
    SCREEN 21: CERTIFICATE PREVIEW PAGE (PRINTABLE LUXURY DESIGN)
 ============================================================ */
 export const CertificatePreviewPage: React.FC = () => {
-  const { route, certificates, showToast } = useApp();
+  const { route, certificates, instituteConfig, showToast } = useApp();
   const cert =
     certificates.find((c) => c.id === route.params?.certificateId) || certificates[0];
 
@@ -557,6 +557,16 @@ export const CertificatePreviewPage: React.FC = () => {
       </div>
     );
   }
+
+  const rawDirector = (cert.directorName || '').trim();
+  const displayDirector =
+    !rawDirector || rawDirector.toLowerCase() === 'dr. kavita malhotra'
+      ? instituteConfig.directorName &&
+        instituteConfig.directorName.trim().toLowerCase() !== 'dr. kavita malhotra' &&
+        instituteConfig.directorName.trim().toLowerCase() !== 'director, ifda'
+        ? instituteConfig.directorName.trim()
+        : 'Mr. Saim Khan'
+      : rawDirector;
 
   return (
     <div className="min-h-full bg-[#EFEAED] pb-10">
@@ -578,13 +588,33 @@ export const CertificatePreviewPage: React.FC = () => {
         {/* Premium Gold & Magenta Framed Certificate */}
         <div className="printable-certificate bg-white rounded-2xl p-3 sm:p-5 shadow-xl border-2 border-[#D4A017]/60">
           <div className="border-[3px] border-double border-[#A50050]/70 rounded-xl p-5 sm:p-8 text-center relative bg-gradient-to-b from-[#FFFDF9] via-white to-[#FFF7FB]">
-            {/* Institute Crest */}
-            <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden bg-black border-2 border-[#D4A017]/75 shadow-md mb-3">
-              <img
-                src={`${import.meta.env.BASE_URL}assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg`}
-                alt="IFDA Crest"
-                className="w-full h-full object-cover"
-              />
+            {/* Official 3-Logo Header: Skill India | IFDA Crest | NSDC */}
+            <div className="grid grid-cols-3 items-center gap-2 sm:gap-4 mb-3">
+              <div className="flex items-center justify-start">
+                <img
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/logo_skill_india.png`}
+                  alt="Skill India"
+                  className="h-11 sm:h-14 w-auto max-w-full object-contain rounded bg-white p-0.5"
+                />
+              </div>
+
+              <div className="flex items-center justify-center">
+                <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl overflow-hidden bg-black border-2 border-[#D4A017]/75 shadow-md shrink-0">
+                  <img
+                    src={`${import.meta.env.BASE_URL}assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg`}
+                    alt="IFDA Crest"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end">
+                <img
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/logo_nsdc.png`}
+                  alt="NSDC - National Skill Development Corporation"
+                  className="h-10 sm:h-13 w-auto max-w-full object-contain rounded bg-white p-0.5"
+                />
+              </div>
             </div>
 
             <p className="text-xl font-extrabold tracking-tight text-[#A50050]">IFDA</p>
@@ -617,7 +647,7 @@ export const CertificatePreviewPage: React.FC = () => {
             <div className="mt-7 pt-5 border-t border-[#D4A017]/30 flex items-end justify-between gap-4 text-left">
               <div>
                 <p className="font-serif italic text-lg text-[#181818] leading-none">
-                  {cert.directorName}
+                  {displayDirector}
                 </p>
                 <div className="h-[1px] w-32 bg-[#181818]/40 my-1.5" />
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#666]">

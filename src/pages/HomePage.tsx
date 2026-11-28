@@ -80,85 +80,135 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="bg-white pb-6">
-      {/* SECTION 3: ADMISSION HERO BANNER (3-SECOND INFINITE AUTO-SLIDER) */}
+      {/* SECTION 3: ADMISSION / OFFER HERO BANNER (3-SECOND INFINITE AUTO-SLIDER) */}
       <section className="relative overflow-hidden rounded-b-[26px] bg-[#FCEEF5] shadow-[0_6px_22px_rgba(165,0,80,0.09)]">
-        <div className="relative min-h-[218px] sm:min-h-[290px] md:min-h-[340px] w-full flex items-center">
-          {/* Background Rotating Fashion Studio Photography */}
-          <AnimatePresence mode="sync">
-            <motion.div
-              key={activeSlide.id}
-              initial={{ opacity: 0, scale: 1.03 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.65, ease: 'easeOut' }}
-              className="absolute inset-0"
-            >
-              <SafeImage
-                src={activeSlide.image}
-                alt={activeSlide.headingPrefix}
-                className="w-full h-full object-cover object-right"
-              />
-              {/* Soft blush-white left scrim ensuring sharp contrast while designer & mannequin shine on right */}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#FFF7FB] via-[#FFF4F9]/92 via-[46%] to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#A50050]/10 via-transparent to-transparent" />
-            </motion.div>
-          </AnimatePresence>
+        {(() => {
+          const isPosterOnly =
+            Boolean(activeSlide.imageOnly) ||
+            (!activeSlide.headingPrefix?.trim() && !activeSlide.headingBrand?.trim());
 
-          {/* Left Content Overlay */}
-          <div className="relative z-10 w-[63%] sm:w-[56%] pl-4 pr-2 sm:pl-8 py-5 sm:py-8">
-            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#A50050] text-white text-[9.5px] sm:text-xs font-semibold tracking-wide shadow-sm mb-2.5">
-              {activeSlide.badge}
+          return (
+            <div
+              onClick={
+                isPosterOnly ? () => navigate(activeSlide.targetScreen || 'all-courses') : undefined
+              }
+              className={`relative min-h-[218px] sm:min-h-[290px] md:min-h-[340px] w-full flex items-center ${
+                isPosterOnly ? 'cursor-pointer' : ''
+              }`}
+            >
+              {/* Background Rotating Offer / Studio Photography */}
+              <AnimatePresence mode="sync">
+                <motion.div
+                  key={activeSlide.id}
+                  initial={{ opacity: 0, scale: 1.03 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.65, ease: 'easeOut' }}
+                  className="absolute inset-0"
+                >
+                  <SafeImage
+                    src={activeSlide.image}
+                    alt={activeSlide.headingPrefix || 'IFDA Offer Banner'}
+                    className={`w-full h-full object-cover ${
+                      isPosterOnly ? 'object-center' : 'object-right'
+                    }`}
+                  />
+                  {!isPosterOnly && (
+                    <>
+                      {/* Soft blush-white left scrim ensuring sharp contrast while image shines on right */}
+                      <div className="absolute inset-0 bg-gradient-to-r from-[#FFF7FB] via-[#FFF4F9]/92 via-[46%] to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#A50050]/10 via-transparent to-transparent" />
+                    </>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+
+              {/* Left Content Overlay (Hidden in Full Offer Poster Mode) */}
+              {!isPosterOnly ? (
+                <div className="relative z-10 w-[63%] sm:w-[56%] pl-4 pr-2 sm:pl-8 py-5 sm:py-8">
+                  {activeSlide.badge?.trim() && (
+                    <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#A50050] text-white text-[9.5px] sm:text-xs font-semibold tracking-wide shadow-sm mb-2.5">
+                      {activeSlide.badge}
+                    </div>
+                  )}
+
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeSlide.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.3 }}
+                    >
+                      <h1 className="text-[16px] sm:text-[26px] md:text-[32px] font-bold text-[#181818] leading-[1.18] tracking-tight text-balance">
+                        {activeSlide.headingPrefix}{' '}
+                        {activeSlide.headingBrand?.trim() && (
+                          <span className="block text-[26px] sm:text-[40px] md:text-[48px] font-extrabold text-[#A50050] leading-[1.04] mt-0.5 tracking-tight">
+                            {activeSlide.headingBrand}
+                          </span>
+                        )}
+                      </h1>
+
+                      {activeSlide.subheading?.trim() && (
+                        <p className="text-[11px] sm:text-sm md:text-[15px] text-[#3E353A] font-medium mt-1.5 sm:mt-2.5 max-w-[260px] sm:max-w-sm leading-snug">
+                          {activeSlide.subheading}
+                        </p>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {activeSlide.ctaLabel?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(activeSlide.targetScreen)}
+                      className="mt-3 sm:mt-5 inline-flex items-center gap-1.5 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[11.5px] sm:text-sm font-semibold shadow-md shadow-[#A50050]/25 active:scale-[0.97] transition whitespace-nowrap"
+                    >
+                      <span>{activeSlide.ctaLabel}</span>
+                      <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                activeSlide.ctaLabel?.trim() && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(activeSlide.targetScreen || 'all-courses');
+                    }}
+                    className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#A50050]/95 hover:bg-[#840040] text-white text-[11px] sm:text-xs font-semibold shadow-lg transition"
+                  >
+                    <span>{activeSlide.ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )
+              )}
+
+              {/* Carousel Dots Indicator */}
+              {slides.length > 1 && (
+                <div
+                  className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/80 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm"
+                  aria-label="Hero banner slide controls"
+                >
+                  {slides.map((s, idx) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-label={`Show banner slide ${idx + 1}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSlideIndex(idx);
+                      }}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        idx === safeIndex ? 'w-5 bg-[#A50050]' : 'w-1.5 bg-[#A50050]/30 hover:bg-[#A50050]/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
-
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeSlide.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.3 }}
-              >
-                <h1 className="text-[16px] sm:text-[26px] md:text-[32px] font-bold text-[#181818] leading-[1.18] tracking-tight text-balance">
-                  {activeSlide.headingPrefix}{' '}
-                  <span className="block text-[26px] sm:text-[40px] md:text-[48px] font-extrabold text-[#A50050] leading-[1.04] mt-0.5 tracking-tight">
-                    {activeSlide.headingBrand}
-                  </span>
-                </h1>
-
-                <p className="text-[11px] sm:text-sm md:text-[15px] text-[#3E353A] font-medium mt-1.5 sm:mt-2.5 max-w-[260px] sm:max-w-sm leading-snug">
-                  {activeSlide.subheading}
-                </p>
-              </motion.div>
-            </AnimatePresence>
-
-            <button
-              type="button"
-              onClick={() => navigate(activeSlide.targetScreen)}
-              className="mt-3 sm:mt-5 inline-flex items-center gap-1.5 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full bg-[#A50050] hover:bg-[#840040] text-white text-[11.5px] sm:text-sm font-semibold shadow-md shadow-[#A50050]/25 active:scale-[0.97] transition whitespace-nowrap"
-            >
-              <span>{activeSlide.ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-          </div>
-
-          {/* Carousel Dots Indicator */}
-          <div
-            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/80 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm"
-            aria-label="Hero banner slide controls"
-          >
-            {slides.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={`Show banner slide ${idx + 1}`}
-                onClick={() => setSlideIndex(idx)}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === safeIndex ? 'w-5 bg-[#A50050]' : 'w-1.5 bg-[#A50050]/30 hover:bg-[#A50050]/60'
-                }`}
-              />
-            ))}
-          </div>
-        </div>
+          );
+        })()}
       </section>
 
       {/* SECTION 4: OUR COURSES (EXACT 3-COLUMN GRID OF 6 COURSES) */}

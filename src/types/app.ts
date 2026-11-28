@@ -67,6 +67,7 @@ export interface HeroSlide {
   ctaLabel: string;
   image: string;
   targetScreen: ScreenId;
+  imageOnly?: boolean;
 }
 
 export interface CourseLesson {
@@ -154,6 +155,8 @@ export interface LiveClassItem {
   zoomLink?: string;
   recordingUrl?: string;
   webrtcRoomId?: string;
+  isPaid?: boolean;
+  price?: number;
   isPublished?: boolean;
 }
 

@@ -141,6 +141,8 @@ jobs:
           import android.os.Bundle;
           import android.view.WindowManager;
           import android.webkit.PermissionRequest;
+          import android.webkit.WebView;
+          import androidx.activity.OnBackPressedCallback;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
@@ -191,6 +193,29 @@ jobs:
                           }
                       });
                   }
+
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          WebView webView = (bridge != null) ? bridge.getWebView() : null;
+                          if (webView != null) {
+                              webView.evaluateJavascript(
+                                  "(function(){ try { return typeof window.__IFDA_HANDLE_BACK__ === 'function' ? window.__IFDA_HANDLE_BACK__() : false; } catch(e) { return false; } })()",
+                                  value -> {
+                                      if (!"true".equals(value)) {
+                                          if (webView.canGoBack()) {
+                                              webView.goBack();
+                                          } else {
+                                              finish();
+                                          }
+                                      }
+                                  }
+                              );
+                          } else {
+                              finish();
+                          }
+                      }
+                  });
               }
 
               @Override

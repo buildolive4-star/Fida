@@ -9,20 +9,30 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CloudUpload,
+  Copy,
   Download,
   ExternalLink,
   FileText,
+  Lock,
   Pause,
   Play,
   Radio,
   Send,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
-import { analyzeMediaUrl } from '../utils/cloudinary';
+import {
+  analyzeMediaUrl,
+  DEFAULT_CLOUDINARY_CLOUD_NAME,
+  DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+  uploadToCloudinary,
+} from '../utils/cloudinary';
+import { LiveClassItem } from '../types/app';
 
 /* ============================================================
    SCREEN 8: MY COURSES PAGE
@@ -671,16 +681,26 @@ export const LessonVideoPlayerPage: React.FC = () => {
 export const LiveClassesPage: React.FC = () => {
   const {
     liveClasses,
+    payments,
+    instituteConfig,
+    adminRole,
     profile,
     firebaseUser,
     remindedClassIds,
     toggleClassReminder,
+    submitLiveClassPayment,
     navigate,
     showToast,
   } = useApp();
   const [tab, setTab] = useState<'upcoming' | 'live' | 'recorded'>('live');
   const [joinedWebRtcClassId, setJoinedWebRtcClassId] = useState<string | null>(null);
   const [watchingRecordingId, setWatchingRecordingId] = useState<string | null>(null);
+  const [payingClass, setPayingClass] = useState<LiveClassItem | null>(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [payMethod, setPayMethod] = useState('UPI / QR Transfer');
+  const [proofUrl, setProofUrl] = useState('');
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [submittingPay, setSubmittingPay] = useState(false);
 
   const joinedWebRtcClass = liveClasses.find((c) => c.id === joinedWebRtcClassId);
   const watchingRecording = liveClasses.find((c) => c.id === watchingRecordingId);
@@ -693,6 +713,53 @@ export const LiveClassesPage: React.FC = () => {
       return;
     }
     setJoinedWebRtcClassId(classId);
+  };
+
+  const openPayModal = (cls: LiveClassItem) => {
+    if (!firebaseUser) {
+      showToast('Please sign in first to pay and unlock this class.');
+      navigate('login');
+      return;
+    }
+    const existingPending = payments.find((p) => p.courseId === cls.id && p.status === 'Pending');
+    setUtrInput(existingPending?.utrNumber || '');
+    setProofUrl(existingPending?.paymentScreenshotUrl || '');
+    setPayMethod(existingPending?.method || 'UPI / QR Transfer');
+    setPayingClass(cls);
+  };
+
+  const handleUploadProof = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingProof(true);
+    try {
+      const url = await uploadToCloudinary(
+        file,
+        instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME,
+        instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+        'image'
+      );
+      setProofUrl(url);
+      showToast('Payment screenshot uploaded!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Screenshot upload failed.');
+    } finally {
+      setUploadingProof(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmitClassPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingClass) return;
+    setSubmittingPay(true);
+    const ok = await submitLiveClassPayment(payingClass, payMethod, utrInput, proofUrl);
+    setSubmittingPay(false);
+    if (ok) {
+      setPayingClass(null);
+      setUtrInput('');
+      setProofUrl('');
+    }
   };
 
   if (joinedWebRtcClass) {
@@ -850,6 +917,14 @@ export const LiveClassesPage: React.FC = () => {
             const isReminded = remindedClassIds.includes(cls.id);
             const hasZoom = Boolean(cls.zoomLink && /^https?:\/\//i.test(cls.zoomLink));
             const supportsWebRtc = cls.deliveryMode !== 'zoom';
+            const isPaidClass = Boolean(cls.isPaid && (cls.price || 0) > 0);
+            const paidRecord = payments.find(
+              (p) => p.courseId === cls.id && p.status === 'Paid'
+            );
+            const pendingRecord = payments.find(
+              (p) => p.courseId === cls.id && p.status === 'Pending'
+            );
+            const isUnlocked = !isPaidClass || Boolean(paidRecord) || adminRole !== 'none';
 
             return (
               <article
@@ -863,25 +938,43 @@ export const LiveClassesPage: React.FC = () => {
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                  <div className="absolute top-3 left-3 flex items-center gap-2">
-                    <span
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${
-                        cls.status === 'live'
-                          ? 'bg-red-600 text-white'
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                          cls.status === 'live'
+                            ? 'bg-red-600 text-white'
+                            : cls.status === 'upcoming'
+                            ? 'bg-[#A50050] text-white'
+                            : 'bg-[#181818]/90 text-white'
+                        }`}
+                      >
+                        {cls.status === 'live'
+                          ? 'LIVE NOW'
                           : cls.status === 'upcoming'
-                          ? 'bg-[#A50050] text-white'
-                          : 'bg-[#181818]/90 text-white'
-                      }`}
-                    >
-                      {cls.status === 'live'
-                        ? 'LIVE NOW'
-                        : cls.status === 'upcoming'
-                        ? 'UPCOMING'
-                        : 'RECORDED'}
-                    </span>
-                    {cls.status !== 'recorded' && (
-                      <span className="px-2 py-1 rounded-md bg-black/60 text-white text-[10px] font-semibold">
-                        {cls.deliveryMode === 'zoom' ? 'Zoom' : 'WebRTC Live'}
+                          ? 'UPCOMING'
+                          : 'RECORDED'}
+                      </span>
+                      {cls.status !== 'recorded' && (
+                        <span className="px-2 py-1 rounded-md bg-black/60 text-white text-[10px] font-semibold">
+                          {cls.deliveryMode === 'zoom' ? 'Zoom' : 'WebRTC Live'}
+                        </span>
+                      )}
+                    </div>
+
+                    {isPaidClass ? (
+                      <span
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wide shadow-sm ${
+                          isUnlocked
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#D4A017] text-[#181818]'
+                        }`}
+                      >
+                        {isUnlocked ? 'UNLOCKED' : `₹${(cls.price || 0).toLocaleString('en-IN')}`}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-1 rounded-md bg-emerald-600/90 text-white text-[10px] font-bold">
+                        FREE
                       </span>
                     )}
                   </div>
@@ -903,57 +996,85 @@ export const LiveClassesPage: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {cls.status === 'live' && supportsWebRtc && (
-                      <button
-                        type="button"
-                        onClick={() => void handleJoinWebRtc(cls.id)}
-                        className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5"
-                      >
-                        <Radio className="w-3.5 h-3.5" />
-                        Join Live Class
-                      </button>
-                    )}
-
-                    {cls.status !== 'recorded' && hasZoom && (
-                      <a
-                        href={cls.zoomLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2.5 rounded-xl bg-[#181818] hover:bg-black text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Join via Zoom
-                      </a>
-                    )}
-
-                    {cls.status === 'upcoming' && (
-                      <button
-                        type="button"
-                        onClick={() => toggleClassReminder(cls.id)}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
-                          isReminded
-                            ? 'bg-[#F9E4EF] text-[#A50050]'
-                            : 'bg-[#A50050] text-white'
-                        }`}
-                      >
-                        {isReminded ? (
-                          <BellRing className="w-3.5 h-3.5" />
-                        ) : (
-                          <Bell className="w-3.5 h-3.5" />
+                    {!isUnlocked ? (
+                      pendingRecord ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                            Payment Pending Verification
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openPayModal(cls)}
+                            className="px-3.5 py-2 rounded-xl border border-[#A50050]/30 text-[#A50050] text-xs font-semibold hover:bg-[#F9E4EF]/60"
+                          >
+                            Update UTR
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openPayModal(cls)}
+                          className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          Unlock &amp; Pay ₹{(cls.price || 0).toLocaleString('en-IN')}
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        {cls.status === 'live' && supportsWebRtc && (
+                          <button
+                            type="button"
+                            onClick={() => void handleJoinWebRtc(cls.id)}
+                            className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5"
+                          >
+                            <Radio className="w-3.5 h-3.5" />
+                            Join Live Class
+                          </button>
                         )}
-                        {isReminded ? 'Reminder Set' : 'Set Reminder'}
-                      </button>
-                    )}
 
-                    {cls.status === 'recorded' && (
-                      <button
-                        type="button"
-                        onClick={() => setWatchingRecordingId(cls.id)}
-                        className="px-4 py-2.5 rounded-xl bg-[#181818] hover:bg-black text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-white" />
-                        Watch Recording
-                      </button>
+                        {cls.status !== 'recorded' && hasZoom && (
+                          <a
+                            href={cls.zoomLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-4 py-2.5 rounded-xl bg-[#181818] hover:bg-black text-white text-xs font-semibold flex items-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Join via Zoom
+                          </a>
+                        )}
+
+                        {cls.status === 'upcoming' && (
+                          <button
+                            type="button"
+                            onClick={() => toggleClassReminder(cls.id)}
+                            className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                              isReminded
+                                ? 'bg-[#F9E4EF] text-[#A50050]'
+                                : 'bg-[#A50050] text-white'
+                            }`}
+                          >
+                            {isReminded ? (
+                              <BellRing className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5" />
+                            )}
+                            {isReminded ? 'Reminder Set' : 'Set Reminder'}
+                          </button>
+                        )}
+
+                        {cls.status === 'recorded' && (
+                          <button
+                            type="button"
+                            onClick={() => setWatchingRecordingId(cls.id)}
+                            className="px-4 py-2.5 rounded-xl bg-[#181818] hover:bg-black text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-white" />
+                            Watch Recording
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -962,6 +1083,135 @@ export const LiveClassesPage: React.FC = () => {
           })
         )}
       </div>
+
+      {/* Paid Class / Recording UPI Payment Modal */}
+      {payingClass && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+            <div className="px-5 py-4 bg-[#181818] text-white flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold text-[#D4A017] uppercase tracking-wider">
+                  Unlock Paid Class / Recording
+                </p>
+                <h3 className="text-sm font-bold leading-snug mt-0.5">{payingClass.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayingClass(null)}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitClassPayment} className="p-5 space-y-4">
+              <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-[#A50050]/20 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#555]">Class Fee Payable</span>
+                <span className="text-lg font-extrabold text-[#A50050]">
+                  ₹{(payingClass.price || 0).toLocaleString('en-IN')}/-
+                </span>
+              </div>
+
+              {(instituteConfig.upiId || instituteConfig.paymentQrUrl) ? (
+                <div className="p-4 rounded-xl bg-white border border-black/10 space-y-3 text-center">
+                  {instituteConfig.paymentQrUrl && (
+                    <img
+                      src={instituteConfig.paymentQrUrl}
+                      alt="IFDA UPI QR Code"
+                      className="w-44 h-44 mx-auto rounded-xl object-contain border border-black/10 p-1 bg-white"
+                    />
+                  )}
+                  {instituteConfig.upiId && (
+                    <div className="flex items-center justify-center gap-2 bg-[#FAF7F9] px-3 py-2 rounded-xl border border-black/10">
+                      <span className="text-xs font-mono font-bold text-[#181818]">
+                        {instituteConfig.upiId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(instituteConfig.upiId || '');
+                          showToast('UPI ID copied!');
+                        }}
+                        className="p-1.5 rounded-lg bg-[#F9E4EF] text-[#A50050]"
+                        aria-label="Copy UPI ID"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  {instituteConfig.paymentNote && (
+                    <p className="text-[11px] text-[#666]">{instituteConfig.paymentNote}</p>
+                  )}
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  Contact IFDA Support ({instituteConfig.institutePhone || '+91 97206 90868'}) for
+                  UPI details, then enter your Transaction / UTR ID below.
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1">
+                  Payment Mode
+                </label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                >
+                  <option value="UPI / QR Transfer">UPI / QR Code (GPay / PhonePe / Paytm)</option>
+                  <option value="Bank Transfer (IMPS/NEFT)">Bank Transfer (IMPS / NEFT)</option>
+                  <option value="Institute Fee Desk">Paid at IFDA Fee Desk</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1">
+                  UTR / Transaction Reference ID *
+                </label>
+                <input
+                  value={utrInput}
+                  onChange={(e) => setUtrInput(e.target.value)}
+                  placeholder="Enter 12-digit UTR / Transaction ID"
+                  required
+                  minLength={6}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1">
+                  Payment Screenshot (Optional)
+                </label>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold cursor-pointer">
+                    <CloudUpload className="w-4 h-4" />
+                    <span>{uploadingProof ? 'Uploading...' : proofUrl ? 'Change Screenshot' : 'Upload Screenshot'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadProof}
+                      disabled={uploadingProof}
+                      className="hidden"
+                    />
+                  </label>
+                  {proofUrl && (
+                    <span className="text-[11px] font-semibold text-emerald-700">Uploaded ✓</span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingPay || uploadingProof}
+                className="w-full py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold"
+              >
+                {submittingPay ? 'Submitting...' : 'Submit Payment for Unlock'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

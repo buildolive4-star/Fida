@@ -425,6 +425,7 @@ const CloudinaryUploadBtn: React.FC<{
 ============================================================ */
 type AdminSection =
   | 'overview'
+  | 'banners'
   | 'coadmins'
   | 'courses'
   | 'live'
@@ -541,7 +542,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [lVideoUrl, setLVideoUrl] = useState('');
   const [lNotesUrl, setLNotesUrl] = useState('');
 
-  // Live class form state
+  // Live class form state (supports Add + Edit + Custom Thumbnail + Paid Fee)
+  const [editingLiveClass, setEditingLiveClass] = useState<LiveClassItem | null>(null);
   const [lcTitle, setLcTitle] = useState('');
   const [lcCourse, setLcCourse] = useState('');
   const [lcFaculty, setLcFaculty] = useState('');
@@ -554,6 +556,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [lcRecordingUrl, setLcRecordingUrl] = useState('');
   const [lcThumb, setLcThumb] = useState<string>(ASSETS.HERO_2);
   const [lcSummary, setLcSummary] = useState('');
+  const [lcIsPaid, setLcIsPaid] = useState(false);
+  const [lcPrice, setLcPrice] = useState('');
 
   // Study material form state
   const [mTitle, setMTitle] = useState('');
@@ -593,7 +597,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [certCourseName, setCertCourseName] = useState('');
   const [certGrade, setCertGrade] = useState('Distinction (A+)');
   const [certDirectorName, setCertDirectorName] = useState(
-    instituteConfig.directorName || 'Director, IFDA'
+    instituteConfig.directorName || 'Mr. Saim Khan'
   );
 
   // Shop product form state
@@ -627,7 +631,7 @@ export const AdminDashboardPage: React.FC = () => {
   );
   const [instAddress, setInstAddress] = useState(instituteConfig.instituteAddress || '');
   const [directorName, setDirectorName] = useState(
-    instituteConfig.directorName || 'Director, IFDA'
+    instituteConfig.directorName || 'Mr. Saim Khan'
   );
   const [upiId, setUpiId] = useState(instituteConfig.upiId || '');
   const [paymentQrUrl, setPaymentQrUrl] = useState(instituteConfig.paymentQrUrl || '');
@@ -646,8 +650,8 @@ export const AdminDashboardPage: React.FC = () => {
     setInstEmail(instituteConfig.instituteEmail || '');
     setSupportHours(instituteConfig.supportHours || 'Mon–Sat, 9 AM – 7 PM');
     setInstAddress(instituteConfig.instituteAddress || '');
-    setDirectorName(instituteConfig.directorName || 'Director, IFDA');
-    setCertDirectorName(instituteConfig.directorName || 'Director, IFDA');
+    setDirectorName(instituteConfig.directorName || 'Mr. Saim Khan');
+    setCertDirectorName(instituteConfig.directorName || 'Mr. Saim Khan');
     setUpiId(instituteConfig.upiId || '');
     setPaymentQrUrl(instituteConfig.paymentQrUrl || '');
     setPaymentNote(instituteConfig.paymentNote || '');
@@ -685,16 +689,17 @@ export const AdminDashboardPage: React.FC = () => {
 
   const allNavItems: { id: AdminSection; label: string; icon: React.ReactNode; mainOnly?: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'banners', label: 'Home Banners / Offers', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'coadmins', label: 'Co-Admins', icon: <UserPlus className="w-4 h-4" />, mainOnly: true },
     { id: 'courses', label: 'Courses & Fees', icon: <GraduationCap className="w-4 h-4" /> },
-    { id: 'live', label: 'Live (WebRTC/Zoom)', icon: <Radio className="w-4 h-4" /> },
+    { id: 'live', label: 'Live & Recorded', icon: <Radio className="w-4 h-4" /> },
     { id: 'materials', label: 'PDF Materials', icon: <FileText className="w-4 h-4" /> },
     { id: 'tests', label: 'Online Tests', icon: <ClipboardCheck className="w-4 h-4" /> },
     { id: 'events', label: 'Events & Gallery', icon: <Calendar className="w-4 h-4" /> },
     { id: 'admissions', label: 'Admissions & Fees', icon: <Award className="w-4 h-4" /> },
     { id: 'shop', label: 'IFDA Shop', icon: <ShoppingBag className="w-4 h-4" /> },
     { id: 'support', label: 'Support & Alerts', icon: <Headphones className="w-4 h-4" /> },
-    { id: 'settings', label: 'Settings & Slideshow', icon: <Settings className="w-4 h-4" /> },
+    { id: 'settings', label: 'Settings & UPI', icon: <Settings className="w-4 h-4" /> },
   ];
   const navItems = allNavItems.filter((item) => !item.mainOnly || adminRole === 'main-admin');
 
@@ -847,34 +852,72 @@ export const AdminDashboardPage: React.FC = () => {
     setLNotesUrl('');
   };
 
+  const resetLiveClassForm = () => {
+    setEditingLiveClass(null);
+    setLcTitle('');
+    setLcCourse('');
+    setLcFaculty('');
+    setLcDate('Today');
+    setLcTime('04:00 PM IST');
+    setLcDuration('60 min');
+    setLcStatus('live');
+    setLcDelivery('webrtc');
+    setLcZoomLink('');
+    setLcRecordingUrl('');
+    setLcThumb(ASSETS.HERO_2);
+    setLcSummary('');
+    setLcIsPaid(false);
+    setLcPrice('');
+  };
+
+  const openLiveClassEditor = (cls: LiveClassItem) => {
+    setEditingLiveClass(cls);
+    setLcTitle(cls.title);
+    setLcCourse(cls.courseName);
+    setLcFaculty(cls.faculty);
+    setLcDate(cls.date || 'Today');
+    setLcTime(cls.time || '04:00 PM IST');
+    setLcDuration(cls.duration || '60 min');
+    setLcStatus(cls.status);
+    setLcDelivery(cls.deliveryMode || 'webrtc');
+    setLcZoomLink(cls.zoomLink || '');
+    setLcRecordingUrl(cls.recordingUrl || '');
+    setLcThumb(cls.thumbnail || ASSETS.HERO_2);
+    setLcSummary(cls.topicSummary || '');
+    setLcIsPaid(Boolean(cls.isPaid && (cls.price || 0) > 0));
+    setLcPrice(cls.price ? String(cls.price) : '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleCreateLiveClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lcTitle.trim()) return;
-    const id = makeSafeDocId('live', lcTitle);
+    const isNew = !editingLiveClass;
+    const id = editingLiveClass ? editingLiveClass.id : makeSafeDocId('live', lcTitle);
+    const parsedPrice = lcIsPaid ? Math.max(0, Number(lcPrice) || 0) : 0;
     const item: LiveClassItem = {
       id,
       title: lcTitle.trim(),
       courseName: lcCourse.trim(),
       faculty: lcFaculty.trim(),
-      facultyPhoto: ASSETS.FACULTY_PRIYA,
+      facultyPhoto: editingLiveClass?.facultyPhoto || ASSETS.FACULTY_PRIYA,
       date: lcDate.trim(),
       time: lcTime.trim(),
       duration: lcDuration.trim(),
       status: lcStatus,
-      attendees: 1,
+      attendees: editingLiveClass?.attendees || 1,
       thumbnail: lcThumb.trim() || ASSETS.HERO_2,
       topicSummary: lcSummary.trim() || 'Interactive IFDA studio session.',
       deliveryMode: lcDelivery,
       zoomLink: lcZoomLink.trim(),
       recordingUrl: lcRecordingUrl.trim(),
-      webrtcRoomId: `room-${id}`,
+      webrtcRoomId: editingLiveClass?.webrtcRoomId || `room-${id}`,
+      isPaid: lcIsPaid && parsedPrice > 0,
+      price: parsedPrice,
       isPublished: true,
     };
-    await saveLiveClass(item, true);
-    setLcTitle('');
-    setLcZoomLink('');
-    setLcRecordingUrl('');
-    setLcSummary('');
+    await saveLiveClass(item, isNew);
+    resetLiveClassForm();
   };
 
   const handleCreateMaterial = async (e: React.FormEvent) => {
@@ -1078,7 +1121,7 @@ export const AdminDashboardPage: React.FC = () => {
         year: 'numeric',
       }),
       grade: certGrade,
-      directorName: certDirectorName.trim() || instituteConfig.directorName || 'Director, IFDA',
+      directorName: certDirectorName.trim() || instituteConfig.directorName || 'Mr. Saim Khan',
       credentialHash: `VERIFIED-${certNo}`,
     });
     setCertStudentName('');
@@ -1227,7 +1270,18 @@ export const AdminDashboardPage: React.FC = () => {
               {/* Quick Actions */}
               <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3">
                 <h2 className="text-sm font-bold text-[#181818]">Quick Launch Workflows</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSection('banners')}
+                    className="p-4 rounded-xl bg-[#FFF6FA] border border-[#A50050]/25 hover:border-[#A50050] text-left transition"
+                  >
+                    <ImageIcon className="w-5 h-5 text-[#A50050] mb-2" />
+                    <p className="text-sm font-bold">Home Offer Banners</p>
+                    <p className="text-xs text-[#666] mt-0.5">
+                      Change top Home banner image &amp; run promotional offers
+                    </p>
+                  </button>
                   {adminRole === 'main-admin' && (
                     <button
                       type="button"
@@ -1247,9 +1301,9 @@ export const AdminDashboardPage: React.FC = () => {
                     className="p-4 rounded-xl bg-[#FAF7F9] border border-black/[0.07] hover:border-[#A50050] text-left transition"
                   >
                     <Radio className="w-5 h-5 text-[#A50050] mb-2" />
-                    <p className="text-sm font-bold">Start WebRTC Live Class</p>
+                    <p className="text-sm font-bold">Live &amp; Recorded Classes</p>
                     <p className="text-xs text-[#666] mt-0.5">
-                      Go live via camera/screen or attach Zoom recording links
+                      Set fee, custom thumbnail &amp; launch WebRTC/Zoom classes
                     </p>
                   </button>
                   <button
@@ -1265,6 +1319,240 @@ export const AdminDashboardPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: HOME OFFER BANNERS / SLIDESHOW ================= */}
+          {section === 'banners' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">
+                    Home Top Offer Banners &amp; Slideshow ({slidesDraft.length})
+                  </h1>
+                  <p className="text-xs text-[#666] mt-0.5">
+                    Upload your own offer posters or banner images for the top of the Student Home
+                    screen. Turn on &ldquo;Full Offer Poster Image Only&rdquo; to display your
+                    designed poster cleanly without overlay text.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSlidesDraft((prev) => [
+                      ...prev,
+                      {
+                        id: makeSafeDocId('slide'),
+                        badge: 'Special Offer',
+                        headingPrefix: '',
+                        headingBrand: '',
+                        subheading: '',
+                        ctaLabel: 'View Offer',
+                        targetScreen: 'all-courses',
+                        image: ASSETS.HERO_1,
+                        imageOnly: true,
+                      },
+                    ])
+                  }
+                  className="px-4 py-2.5 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Offer Banner Slide
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                {slidesDraft.map((slide, idx) => (
+                  <div
+                    key={slide.id}
+                    className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold text-[#181818]">
+                        Banner Slide #{idx + 1}
+                      </p>
+                      {slidesDraft.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSlidesDraft((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-xs font-semibold text-red-600 inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Remove Slide
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Prominent Banner Image Preview + Direct Upload */}
+                    <div className="space-y-2.5">
+                      <label className="block text-xs font-bold text-[#A50050]">
+                        Banner / Offer Poster Image
+                      </label>
+                      {slide.image && (
+                        <div className="relative h-36 sm:h-44 rounded-xl overflow-hidden border border-black/10 bg-[#FAF7F9]">
+                          <SafeImage
+                            src={slide.image}
+                            alt={`Banner Slide ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          value={slide.image}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) => (i === idx ? { ...s, image: e.target.value } : s))
+                            )
+                          }
+                          placeholder="Paste Banner Image URL or click Upload Banner Image"
+                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF7F9] border border-black/15 text-xs"
+                        />
+                        <CloudinaryUploadBtn
+                          accept="image/*"
+                          resourceType="image"
+                          label="Upload Banner Image"
+                          onUploaded={(url) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) => (i === idx ? { ...s, image: url } : s))
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {/* Full Offer Poster Mode Toggle */}
+                    <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FFF6FA] border border-[#A50050]/20 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(slide.imageOnly)}
+                        onChange={(e) =>
+                          setSlidesDraft((prev) =>
+                            prev.map((s, i) =>
+                              i === idx ? { ...s, imageOnly: e.target.checked } : s
+                            )
+                          )
+                        }
+                        className="mt-0.5 accent-[#A50050]"
+                      />
+                      <div>
+                        <p className="text-xs font-bold text-[#181818]">
+                          Full Offer Poster Image Only (Hide Overlay Text)
+                        </p>
+                        <p className="text-[11px] text-[#666]">
+                          Check this if your uploaded banner image already contains your offer text
+                          and design. Uncheck to show text overlay on the left.
+                        </p>
+                      </div>
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Button Text (Leave empty to hide button)
+                        </label>
+                        <input
+                          value={slide.ctaLabel}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, ctaLabel: e.target.value } : s
+                              )
+                            )
+                          }
+                          placeholder="e.g. Explore Offer / Enroll Now"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                          Open Screen On Tap
+                        </label>
+                        <select
+                          value={slide.targetScreen}
+                          onChange={(e) =>
+                            setSlidesDraft((prev) =>
+                              prev.map((s, i) =>
+                                i === idx ? { ...s, targetScreen: e.target.value as ScreenId } : s
+                              )
+                            )
+                          }
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        >
+                          <option value="all-courses">All Courses</option>
+                          <option value="live-classes">Live &amp; Recorded Classes</option>
+                          <option value="events">Events</option>
+                          <option value="shop">IFDA Shop</option>
+                          <option value="study-materials">Study Materials</option>
+                        </select>
+                      </div>
+
+                      {!slide.imageOnly && (
+                        <>
+                          <input
+                            value={slide.badge}
+                            onChange={(e) =>
+                              setSlidesDraft((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, badge: e.target.value } : s
+                                )
+                              )
+                            }
+                            placeholder="Top Badge (e.g. Flat 20% Off Offer)"
+                            className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                          />
+                          <input
+                            value={slide.headingPrefix}
+                            onChange={(e) =>
+                              setSlidesDraft((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, headingPrefix: e.target.value } : s
+                                )
+                              )
+                            }
+                            placeholder="Heading Line"
+                            className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                          />
+                          <input
+                            value={slide.headingBrand}
+                            onChange={(e) =>
+                              setSlidesDraft((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, headingBrand: e.target.value } : s
+                                )
+                              )
+                            }
+                            placeholder="Highlight Brand / Offer Text (e.g. IFDA)"
+                            className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                          />
+                          <input
+                            value={slide.subheading}
+                            onChange={(e) =>
+                              setSlidesDraft((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, subheading: e.target.value } : s
+                                )
+                              )
+                            }
+                            placeholder="Short description line"
+                            className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void saveInstituteConfig({ heroSlides: slidesDraft })}
+                className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md"
+              >
+                Save Home Banners Live
+              </button>
             </div>
           )}
 
@@ -1874,19 +2162,36 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="space-y-5">
               <div>
                 <h1 className="text-xl font-bold text-[#181818]">
-                  Live Classes (WebRTC Studio &amp; Zoom Links)
+                  Live &amp; Recorded Classes (WebRTC, Zoom, Fees &amp; Thumbnails)
                 </h1>
                 <p className="text-xs text-[#666]">
-                  Host built-in WebRTC live classes directly from your browser, share Zoom live
-                  links, or publish Zoom / Cloudinary recorded lectures.
+                  Host WebRTC live classes, share Zoom or Cloudinary recordings, upload custom
+                  thumbnails, and set Free or Paid class fees.
                 </p>
               </div>
 
               <form
                 onSubmit={handleCreateLiveClass}
-                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3.5"
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
               >
-                <h2 className="text-sm font-bold text-[#181818]">Schedule / Add Live or Recorded Class</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#181818]">
+                    {editingLiveClass
+                      ? `Edit Class: ${editingLiveClass.title}`
+                      : 'Schedule / Add Live or Recorded Class'}
+                  </h2>
+                  {editingLiveClass && (
+                    <button
+                      type="button"
+                      onClick={resetLiveClassForm}
+                      className="text-xs font-semibold text-[#666] hover:text-[#181818] inline-flex items-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     value={lcTitle}
@@ -1945,6 +2250,83 @@ export const AdminDashboardPage: React.FC = () => {
                   </select>
                 </div>
 
+                {/* Custom Class / Recording Thumbnail Upload */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.07] space-y-2">
+                  <label className="block text-xs font-bold text-[#181818]">
+                    Class / Recording Thumbnail Image
+                  </label>
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5">
+                    {lcThumb && (
+                      <img
+                        src={lcThumb}
+                        alt="Class thumbnail preview"
+                        className="w-24 h-14 rounded-lg object-cover border border-black/15 shrink-0 bg-black"
+                      />
+                    )}
+                    <input
+                      value={lcThumb}
+                      onChange={(e) => setLcThumb(e.target.value)}
+                      placeholder="Thumbnail Image URL or click Upload Thumbnail"
+                      className="flex-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/15 text-xs"
+                    />
+                    <CloudinaryUploadBtn
+                      accept="image/*"
+                      resourceType="image"
+                      label="Upload Thumbnail"
+                      onUploaded={setLcThumb}
+                    />
+                  </div>
+                </div>
+
+                {/* Free vs Paid Payment Option */}
+                <div className="p-3.5 rounded-xl bg-[#FFF6FA] border border-[#A50050]/20 space-y-2.5">
+                  <label className="block text-xs font-bold text-[#A50050]">
+                    Payment &amp; Access Option
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white border border-black/10">
+                      <button
+                        type="button"
+                        onClick={() => setLcIsPaid(false)}
+                        className={`py-2 rounded-lg text-xs font-semibold transition ${
+                          !lcIsPaid ? 'bg-emerald-600 text-white' : 'text-[#555]'
+                        }`}
+                      >
+                        Free Class
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLcIsPaid(true)}
+                        className={`py-2 rounded-lg text-xs font-semibold transition ${
+                          lcIsPaid ? 'bg-[#A50050] text-white' : 'text-[#555]'
+                        }`}
+                      >
+                        Paid Class (Fee)
+                      </button>
+                    </div>
+
+                    {lcIsPaid && (
+                      <div>
+                        <input
+                          type="number"
+                          min="1"
+                          value={lcPrice}
+                          onChange={(e) => setLcPrice(e.target.value)}
+                          placeholder="Enter Fee Amount in ₹ (e.g. 499)"
+                          required={lcIsPaid}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#A50050]/35 text-sm font-semibold"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {lcIsPaid && (
+                    <p className="text-[11px] text-[#666]">
+                      Students must pay via UPI/QR and submit their UTR to unlock this class. Verify
+                      their payment in <strong>Admissions &amp; Fees → Fee Payments Queue</strong>.
+                    </p>
+                  )}
+                </div>
+
                 <input
                   value={lcZoomLink}
                   onChange={(e) => setLcZoomLink(e.target.value)}
@@ -1974,13 +2356,24 @@ export const AdminDashboardPage: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                 />
 
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  Save Live Class
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {editingLiveClass ? 'Update Class Changes' : 'Save Live / Recorded Class'}
+                  </button>
+                  {editingLiveClass && (
+                    <button
+                      type="button"
+                      onClick={resetLiveClassForm}
+                      className="px-4 py-2.5 rounded-xl border border-black/15 text-xs font-semibold text-[#444]"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
 
               <div className="space-y-3">
@@ -1989,24 +2382,53 @@ export const AdminDashboardPage: React.FC = () => {
                     key={cls.id}
                     className="bg-white rounded-xl p-4 border border-black/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#A50050] uppercase">
-                        {cls.status} · {cls.deliveryMode || 'webrtc'} · {cls.date} {cls.time}
-                      </p>
-                      <h3 className="text-sm font-bold text-[#181818] truncate mt-0.5">{cls.title}</h3>
-                      <p className="text-xs text-[#666] truncate">
-                        {cls.faculty} · {cls.courseName}
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={cls.thumbnail || ASSETS.HERO_2}
+                        alt={cls.title}
+                        className="w-20 h-14 rounded-lg object-cover border border-black/10 shrink-0 bg-black"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-[#A50050] uppercase">
+                            {cls.status} · {cls.deliveryMode || 'webrtc'}
+                          </span>
+                          {cls.isPaid && (cls.price || 0) > 0 ? (
+                            <span className="px-2 py-0.5 rounded bg-[#D4A017]/20 text-[#8A6500] text-[10px] font-bold">
+                              PAID ₹{(cls.price || 0).toLocaleString('en-IN')}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                              FREE
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm font-bold text-[#181818] truncate mt-0.5">
+                          {cls.title}
+                        </h3>
+                        <p className="text-xs text-[#666] truncate">
+                          {cls.faculty} · {cls.courseName} · {cls.date} {cls.time}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openLiveClassEditor(cls)}
+                        className="px-3 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => setBroadcastingClass(cls)}
                         className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5"
                       >
                         <Radio className="w-3.5 h-3.5" />
-                        Go Live (WebRTC)
+                        Go Live
                       </button>
 
                       {cls.zoomLink && (
@@ -3187,7 +3609,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <input
                       value={directorName}
                       onChange={(e) => setDirectorName(e.target.value)}
-                      placeholder="e.g. Director, IFDA"
+                      placeholder="e.g. Mr. Saim Khan"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                     />
                   </div>
@@ -3277,39 +3699,49 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               </form>
 
-              {/* Form 2: Home Header Slideshow Manager */}
+              {/* Form 2: Shortcut + Home Header Slideshow Manager */}
               <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-[#A50050]">
-                      4. Home Header Slideshow Banners ({slidesDraft.length})
+                      4. Home Top Offer Banners &amp; Slideshow ({slidesDraft.length})
                     </h2>
                     <p className="text-xs text-[#666]">
-                      Customize the rotating hero banners shown at the top of the Student Home Page.
+                      Also accessible directly from the <strong>Home Banners / Offers</strong> tab.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSlidesDraft((prev) => [
-                        ...prev,
-                        {
-                          id: makeSafeDocId('slide'),
-                          badge: 'IFDA New Batch',
-                          headingPrefix: 'Admissions Open',
-                          headingBrand: 'IFDA',
-                          subheading: 'Learn Fashion Design, Boutique & Couture.',
-                          ctaLabel: 'Explore Courses',
-                          targetScreen: 'all-courses',
-                          image: ASSETS.HERO_1,
-                        },
-                      ])
-                    }
-                    className="px-3.5 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add Slide
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSection('banners')}
+                      className="px-3.5 py-2 rounded-xl border border-[#A50050]/30 text-[#A50050] text-xs font-semibold"
+                    >
+                      Open Full Banner Editor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlidesDraft((prev) => [
+                          ...prev,
+                          {
+                            id: makeSafeDocId('slide'),
+                            badge: 'Special Offer',
+                            headingPrefix: '',
+                            headingBrand: '',
+                            subheading: '',
+                            ctaLabel: 'View Offer',
+                            targetScreen: 'all-courses',
+                            image: ASSETS.HERO_1,
+                            imageOnly: true,
+                          },
+                        ])
+                      }
+                      className="px-3.5 py-2 rounded-xl bg-[#F9E4EF] text-[#A50050] text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Slide
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-4">

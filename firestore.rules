@@ -201,7 +201,7 @@ service cloud.firestore {
           'id', 'title', 'courseName', 'faculty', 'facultyPhoto', 'date', 'time',
           'duration', 'status', 'attendees', 'thumbnail', 'topicSummary',
           'deliveryMode', 'zoomLink', 'recordingUrl', 'webrtcRoomId',
-          'isPublished', 'createdAt', 'updatedAt'
+          'isPaid', 'price', 'isPublished', 'createdAt', 'updatedAt'
         ])
         && data.id == classId
         && isNonEmptyString(data.title, 180)
@@ -219,6 +219,8 @@ service cloud.firestore {
         && isOptionalString(data, 'zoomLink', 600)
         && isOptionalString(data, 'recordingUrl', 600)
         && isOptionalString(data, 'webrtcRoomId', 128)
+        && isOptionalBool(data, 'isPaid')
+        && isOptionalNumber(data, 'price')
         && data.isPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

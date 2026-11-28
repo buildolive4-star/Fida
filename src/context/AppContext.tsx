@@ -165,6 +165,12 @@ interface AppContextValue {
     utrNumber: string,
     screenshotUrl?: string
   ) => Promise<boolean>;
+  submitLiveClassPayment: (
+    liveClass: LiveClassItem,
+    method: string,
+    utrNumber: string,
+    screenshotUrl?: string
+  ) => Promise<boolean>;
   myShopOrders: ShopOrder[];
   placeShopOrder: (order: {
     product: ShopProduct;
@@ -313,7 +319,7 @@ const DEFAULT_CONFIG: InstituteConfig = {
   instituteEmail: 'help@ifda.in',
   supportHours: 'Mon–Sat, 9 AM – 7 PM',
   instituteAddress: 'IFDA – Institute of Fashion Design & Art',
-  directorName: 'Director, IFDA',
+  directorName: 'Mr. Saim Khan',
   upiId: '',
   paymentQrUrl: '',
   paymentNote: 'Pay via UPI / QR Code and enter your 12-digit UTR / Transaction ID below.',
@@ -1021,6 +1027,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const route = history[history.length - 1];
   const activeTab = getActiveTabForScreen(route.screen);
 
+  // Refs for bulletproof phone hardware Back button & browser Back navigation
+  const historyRef = useRef<RouteState[]>(history);
+  const drawerOpenRef = useRef<boolean>(drawerOpen);
+  const isLoggedInRef = useRef<boolean>(Boolean(firebaseUser));
+  const lastBackPressRef = useRef<number>(0);
+
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+
+  useEffect(() => {
+    drawerOpenRef.current = drawerOpen;
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    isLoggedInRef.current = Boolean(firebaseUser);
+  }, [firebaseUser]);
+
   const navigate = (screen: ScreenId, params?: Record<string, string>) => {
     setDrawerOpen(false);
     setHistory((prev) => {
@@ -1032,21 +1056,98 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'support',
         'my-profile',
       ];
+      if (screen === 'home' && !params) {
+        return [{ screen: 'home' }];
+      }
       if (topLevelTabs.includes(screen) && !params) {
-        return [{ screen }];
+        // Keep 'home' at bottom of stack so pressing phone Back returns to Home before exiting
+        return [{ screen: 'home' }, { screen }];
       }
       const next = [...prev, { screen, params }];
       return next.slice(-25);
     });
+    try {
+      window.history.pushState({ ifda: true, screen }, '');
+    } catch {
+      // ignore in restricted environments
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const goBack = () => {
     setHistory((prev) => {
-      if (prev.length <= 1) return [{ screen: 'home' }];
+      if (prev.length <= 1) {
+        return [{ screen: isLoggedInRef.current ? 'home' : 'login' }];
+      }
       return prev.slice(0, -1);
     });
   };
+
+  // Register global Android Capacitor & browser Back button handler
+  useEffect(() => {
+    const handleHardwareOrBrowserBack = (): boolean => {
+      if (drawerOpenRef.current) {
+        setDrawerOpen(false);
+        return true;
+      }
+
+      const currentStack = historyRef.current;
+      if (currentStack.length > 1) {
+        setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+
+      const currentScreen = currentStack[0]?.screen;
+      const rootScreens: ScreenId[] = ['home', 'login', 'splash'];
+      if (currentScreen && !rootScreens.includes(currentScreen)) {
+        setHistory([{ screen: isLoggedInRef.current ? 'home' : 'login' }]);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+
+      // Already on root screen (Home / Login): double-back within 2.2s exits app
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2200) {
+        return false;
+      }
+      lastBackPressRef.current = now;
+      showToast('Press back again to exit IFDA');
+      return true;
+    };
+
+    const win = window as Window & { __IFDA_HANDLE_BACK__?: () => boolean };
+    win.__IFDA_HANDLE_BACK__ = handleHardwareOrBrowserBack;
+
+    // Seed an initial state entry so browser Back triggers popstate instead of leaving the SPA
+    try {
+      if (!window.history.state || !window.history.state.ifda) {
+        window.history.replaceState({ ifda: true, root: true }, '');
+        window.history.pushState({ ifda: true, screen: 'app' }, '');
+      }
+    } catch {
+      // ignore
+    }
+
+    const onPopState = () => {
+      const handled = handleHardwareOrBrowserBack();
+      if (handled) {
+        try {
+          window.history.pushState({ ifda: true, screen: 'app' }, '');
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (win.__IFDA_HANDLE_BACK__ === handleHardwareOrBrowserBack) {
+        delete win.__IFDA_HANDLE_BACK__;
+      }
+    };
+  }, []);
 
   // =========================================================================
   // IN-APP FIREBASE AUTH ACTIONS (ZERO CHROME REDIRECT!)
@@ -1583,6 +1684,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const submitLiveClassPayment = async (
+    liveClass: LiveClassItem,
+    method: string,
+    utrNumber: string,
+    screenshotUrl?: string
+  ): Promise<boolean> => {
+    if (!auth.currentUser) {
+      showToast('Please sign in first to unlock this class.');
+      navigate('login');
+      return false;
+    }
+    const cleanUtr = utrNumber.trim();
+    if (cleanUtr.length < 6) {
+      showToast('Please enter a valid UTR / Transaction ID (min 6 characters).');
+      return false;
+    }
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const existingPending = payments.find(
+      (p) => p.courseId === liveClass.id && p.status === 'Pending'
+    );
+    try {
+      if (existingPending) {
+        await updateDoc(doc(db, 'payments', existingPending.id), {
+          utrNumber: cleanUtr.slice(0, 80),
+          paymentScreenshotUrl: (screenshotUrl || '').slice(0, 600),
+          method: (method || 'UPI Transfer').slice(0, 80),
+          date: `Submitted ${todayLabel}`,
+        });
+      } else {
+        const payId = makeSafeDocId('pay', liveClass.id);
+        await setDoc(doc(db, 'payments', payId), {
+          id: payId,
+          userId: auth.currentUser.uid,
+          studentName: (profile.name || auth.currentUser.displayName || 'Student').slice(0, 120),
+          courseId: liveClass.id,
+          receiptNo: `IFDA-CLS-${Math.floor(10000 + Math.random() * 89999)}`,
+          title: `Class Access: ${liveClass.title}`.slice(0, 180),
+          amount: Math.max(0, Number(liveClass.price) || 0),
+          date: `Submitted ${todayLabel}`,
+          method: (method || 'UPI Transfer').slice(0, 80),
+          status: 'Pending',
+          utrNumber: cleanUtr.slice(0, 80),
+          paymentScreenshotUrl: (screenshotUrl || '').slice(0, 600),
+          createdAt: serverTimestamp(),
+        });
+      }
+      showToast('Class payment submitted! Access unlocks once Admin verifies your UTR.');
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `payments/class-${liveClass.id}`);
+    }
+  };
+
   const placeShopOrder = async (order: {
     product: ShopProduct;
     quantity: number;
@@ -2026,6 +2184,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       zoomLink: (cls.zoomLink || '').slice(0, 600),
       recordingUrl: (cls.recordingUrl || '').slice(0, 600),
       webrtcRoomId: (cls.webrtcRoomId || `room-${id}`).slice(0, 128),
+      isPaid: Boolean(cls.isPaid),
+      price: Math.max(0, Number(cls.price) || 0),
       isPublished: cls.isPublished !== false,
       updatedAt: serverTimestamp(),
     };
@@ -2036,7 +2196,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
-      showToast(`Live Class "${cls.title}" published.`);
+      showToast(`Live Class "${cls.title}" saved.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `liveClasses/${id}`);
     }
@@ -2347,11 +2507,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id: String(s.id || `slide-${idx + 1}`).slice(0, 40),
             badge: String(s.badge || '').slice(0, 80),
             headingPrefix: String(s.headingPrefix || '').slice(0, 100),
-            headingBrand: String(s.headingBrand || 'IFDA').slice(0, 80),
+            headingBrand: String(s.headingBrand || '').slice(0, 80),
             subheading: String(s.subheading || '').slice(0, 200),
-            ctaLabel: String(s.ctaLabel || 'Explore Now').slice(0, 50),
+            ctaLabel: String(s.ctaLabel || '').slice(0, 50),
             targetScreen: s.targetScreen || 'all-courses',
             image: String(s.image || '').slice(0, 600),
+            imageOnly: Boolean(s.imageOnly),
           }))
         : [];
       await setDoc(doc(db, 'instituteConfig', 'settings'), {
@@ -2368,7 +2529,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         instituteEmail: (merged.instituteEmail || '').slice(0, 160),
         supportHours: (merged.supportHours || '').slice(0, 120),
         instituteAddress: (merged.instituteAddress || '').slice(0, 300),
-        directorName: (merged.directorName || 'Director, IFDA').slice(0, 120),
+        directorName: (merged.directorName || 'Mr. Saim Khan').slice(0, 120),
         upiId: (merged.upiId || '').slice(0, 120),
         paymentQrUrl: (merged.paymentQrUrl || '').slice(0, 600),
         paymentNote: (merged.paymentNote || '').slice(0, 300),
@@ -2443,6 +2604,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markAllNotificationsRead,
         payments,
         submitInstallmentPayment,
+        submitLiveClassPayment,
         myShopOrders,
         placeShopOrder,
         attendance,

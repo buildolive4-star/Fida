@@ -134,6 +134,8 @@
         "zoomLink": { "type": "string", "maxLength": 600 },
         "recordingUrl": { "type": "string", "maxLength": 600 },
         "webrtcRoomId": { "type": "string", "maxLength": 128 },
+        "isPaid": { "type": "boolean" },
+        "price": { "type": "number" },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
