@@ -11,6 +11,7 @@ import {
   Edit3,
   ExternalLink,
   FileText,
+  Film,
   GraduationCap,
   Headphones,
   Image as ImageIcon,
@@ -52,8 +53,12 @@ import {
   SupportTicket,
 } from '../types/app';
 import {
+  CloudinaryUploadProgress,
   DEFAULT_CLOUDINARY_CLOUD_NAME,
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+  formatBytes,
+  getCloudinaryVideoPosterUrl,
+  isCloudinaryVideoUrl,
   uploadToCloudinary,
 } from '../utils/cloudinary';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
@@ -392,6 +397,7 @@ const CloudinaryUploadBtn: React.FC<{
 }> = ({ accept, resourceType, label, onUploaded }) => {
   const { instituteConfig, showToast } = useApp();
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<number>(0);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -399,14 +405,18 @@ const CloudinaryUploadBtn: React.FC<{
     const activeCloud = instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME;
     const activePreset = instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET;
     setUploading(true);
+    setProgress(0);
     try {
-      const url = await uploadToCloudinary(file, activeCloud, activePreset, resourceType);
+      const url = await uploadToCloudinary(file, activeCloud, activePreset, resourceType, {
+        onProgress: (info) => setProgress(info.percent),
+      });
       onUploaded(url);
       showToast('Uploaded to Cloudinary successfully!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cloudinary upload failed.');
     } finally {
       setUploading(false);
+      setProgress(0);
       e.target.value = '';
     }
   };
@@ -414,9 +424,243 @@ const CloudinaryUploadBtn: React.FC<{
   return (
     <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F9E4EF] hover:bg-[#F8DDEB] text-[#A50050] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">
       <CloudUpload className="w-3.5 h-3.5" />
-      <span>{uploading ? 'Uploading...' : label}</span>
+      <span className="tabular-nums">
+        {uploading ? (progress > 0 ? `Uploading ${progress}%` : 'Uploading...') : label}
+      </span>
       <input type="file" accept={accept} className="hidden" onChange={handleFile} disabled={uploading} />
     </label>
+  );
+};
+
+/* ============================================================
+   DIRECT VIDEO UPLOADER (CHUNKED PROGRESS + INSTANT PREVIEW)
+============================================================ */
+const DirectVideoUploader: React.FC<{
+  value: string;
+  onChange: (url: string) => void;
+  placeholder?: string;
+  title?: string;
+  onPosterReady?: (posterUrl: string) => void;
+}> = ({
+  value,
+  onChange,
+  placeholder = 'Cloudinary MP4 Video URL OR Zoom Recording Link',
+  title = 'Direct Video Upload (MP4, MOV, WebM, MKV)',
+  onPosterReady,
+}) => {
+  const { instituteConfig, showToast } = useApp();
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [fileName, setFileName] = useState('');
+  const [progressInfo, setProgressInfo] = useState<CloudinaryUploadProgress | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const startUpload = async (file: File) => {
+    const isVideo =
+      file.type.startsWith('video/') ||
+      /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i.test(file.name);
+    if (!isVideo) {
+      showToast('Please select a valid video file (MP4, MOV, WebM, MKV).');
+      return;
+    }
+
+    const activeCloud = instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME;
+    const activePreset =
+      instituteConfig.cloudinaryUploadPreset || DEFAULT_CLOUDINARY_UPLOAD_PRESET;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setUploading(true);
+    setFileName(file.name);
+    setProgressInfo({
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes: file.size,
+      stage: 'uploading',
+    });
+
+    try {
+      const url = await uploadToCloudinary(file, activeCloud, activePreset, 'video', {
+        signal: controller.signal,
+        onProgress: (info) => setProgressInfo(info),
+      });
+      onChange(url);
+      const autoPoster = getCloudinaryVideoPosterUrl(url);
+      if (autoPoster && onPosterReady) {
+        onPosterReady(autoPoster);
+      }
+      showToast('Video uploaded directly! Preview is ready.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Video upload failed.';
+      showToast(msg);
+    } finally {
+      setUploading(false);
+      abortRef.current = null;
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
+    setUploading(false);
+    setProgressInfo(null);
+  };
+
+  const hasDirectVideoPreview =
+    Boolean(value.trim()) &&
+    (isCloudinaryVideoUrl(value) ||
+      /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(value.trim()));
+  const posterPreview = getCloudinaryVideoPosterUrl(value);
+
+  return (
+    <div className="p-3.5 rounded-xl bg-white border border-[#A50050]/20 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#F9E4EF] text-[#A50050] flex items-center justify-center shrink-0">
+            <Film className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#181818] truncate">{title}</p>
+            <p className="text-[10px] text-[#666]">
+              Supports direct phone/PC gallery upload &amp; large HD videos (auto-chunked)
+            </p>
+          </div>
+        </div>
+
+        {!uploading && (
+          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">
+            <CloudUpload className="w-3.5 h-3.5" />
+            <span>Select Video</span>
+            <input
+              ref={inputRef}
+              type="file"
+              accept="video/*,.mp4,.mov,.webm,.mkv,.m4v"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void startUpload(file);
+              }}
+            />
+          </label>
+        )}
+      </div>
+
+      {/* Drop Zone when idle */}
+      {!uploading && !hasDirectVideoPreview && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const dropped = e.dataTransfer.files?.[0];
+            if (dropped) void startUpload(dropped);
+          }}
+          onClick={() => inputRef.current?.click()}
+          className={`rounded-xl border-2 border-dashed p-4 text-center cursor-pointer transition ${
+            dragging
+              ? 'border-[#A50050] bg-[#FFF5FA]'
+              : 'border-black/15 hover:border-[#A50050]/50 bg-[#FAF7F9]'
+          }`}
+        >
+          <Video className="w-6 h-6 text-[#A50050] mx-auto mb-1.5" />
+          <p className="text-xs font-semibold text-[#181818]">
+            Tap to pick or drop lecture video here
+          </p>
+          <p className="text-[11px] text-[#666] mt-0.5">
+            MP4, MOV, WebM, MKV · Direct Cloudinary Video CDN
+          </p>
+        </div>
+      )}
+
+      {/* Live Progress Bar */}
+      {uploading && progressInfo && (
+        <div className="p-3 rounded-xl bg-[#FFF6FA] border border-[#A50050]/25 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#181818] truncate">
+              {progressInfo.stage === 'processing'
+                ? 'Finalizing HD Video...'
+                : `Uploading: ${fileName}`}
+            </span>
+            <span className="font-bold text-[#A50050] tabular-nums shrink-0">
+              {progressInfo.percent}%
+            </span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-black/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#A50050] to-[#D4A017] transition-all duration-200"
+              style={{ width: `${Math.max(4, progressInfo.percent)}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#666]">
+            <span className="tabular-nums">
+              {formatBytes(progressInfo.loadedBytes)} / {formatBytes(progressInfo.totalBytes)}
+            </span>
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-red-600 font-semibold hover:bg-red-50"
+            >
+              Cancel Upload
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Instant Inline Preview */}
+      {!uploading && hasDirectVideoPreview && (
+        <div className="rounded-xl overflow-hidden border border-black/15 bg-black">
+          <video
+            src={value}
+            poster={posterPreview}
+            controls
+            playsInline
+            preload="metadata"
+            controlsList="nodownload"
+            className="w-full max-h-52 object-contain bg-black"
+          />
+          <div className="px-3 py-2 bg-[#141414] flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/90">
+            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Video Ready for Students
+            </span>
+            <div className="flex items-center gap-2">
+              {posterPreview && onPosterReady && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPosterReady(posterPreview);
+                    showToast('Video thumbnail frame applied!');
+                  }}
+                  className="px-2 py-1 rounded bg-white/15 hover:bg-white/25 text-white font-semibold"
+                >
+                  Use Frame as Thumbnail
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onChange('')}
+                className="px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/35 text-red-200 font-semibold"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Direct URL Fallback Input */}
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F9] border border-black/15 text-xs"
+      />
+    </div>
   );
 };
 
@@ -2099,20 +2343,12 @@ export const AdminDashboardPage: React.FC = () => {
                               className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
                             />
                           </div>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              value={lVideoUrl}
-                              onChange={(e) => setLVideoUrl(e.target.value)}
-                              placeholder="Cloudinary MP4 Video URL OR Zoom Recording Link"
-                              className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
-                            />
-                            <CloudinaryUploadBtn
-                              accept="video/*"
-                              resourceType="video"
-                              label="Upload Video"
-                              onUploaded={setLVideoUrl}
-                            />
-                          </div>
+                          <DirectVideoUploader
+                            value={lVideoUrl}
+                            onChange={setLVideoUrl}
+                            title="Lecture Video (Direct Gallery / PC Upload or Link)"
+                            placeholder="Or paste Cloudinary MP4 / YouTube / Zoom Link"
+                          />
                           <div className="flex flex-col sm:flex-row gap-2">
                             <input
                               value={lNotesUrl}
@@ -2334,20 +2570,17 @@ export const AdminDashboardPage: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
                 />
 
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    value={lcRecordingUrl}
-                    onChange={(e) => setLcRecordingUrl(e.target.value)}
-                    placeholder="Recorded Lecture URL (Cloudinary MP4 / Zoom Cloud Recording Link)"
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
-                  />
-                  <CloudinaryUploadBtn
-                    accept="video/*"
-                    resourceType="video"
-                    label="Upload Recording"
-                    onUploaded={setLcRecordingUrl}
-                  />
-                </div>
+                <DirectVideoUploader
+                  value={lcRecordingUrl}
+                  onChange={setLcRecordingUrl}
+                  title="Recorded Lecture Video (Direct Upload or Recording URL)"
+                  placeholder="Or paste Cloudinary MP4 / YouTube / Zoom Recording Link"
+                  onPosterReady={(posterUrl) => {
+                    if (!lcThumb.trim() || lcThumb === ASSETS.HERO_2) {
+                      setLcThumb(posterUrl);
+                    }
+                  }}
+                />
 
                 <input
                   value={lcSummary}

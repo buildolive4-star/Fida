@@ -15,19 +15,17 @@ import {
   ExternalLink,
   FileText,
   Lock,
-  Pause,
   Play,
   Radio,
   Send,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
+import { ProfessionalVideoPlayer } from '../components/ProfessionalVideoPlayer';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
 import {
-  analyzeMediaUrl,
   DEFAULT_CLOUDINARY_CLOUD_NAME,
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
   uploadToCloudinary,
@@ -420,7 +418,8 @@ export const CourseLearningPage: React.FC = () => {
    SCREEN 10: LESSON VIDEO PLAYER PAGE (CLOUDINARY / YOUTUBE / ZOOM)
 ============================================================ */
 export const LessonVideoPlayerPage: React.FC = () => {
-  const { route, courses, enrolledCourses, toggleLessonComplete, navigate, showToast } = useApp();
+  const { route, courses, profile, enrolledCourses, toggleLessonComplete, navigate, showToast } =
+    useApp();
   const courseId = route.params?.courseId || courses[0]?.id || 'acfd';
   const course = courses.find((c) => c.id === courseId) || courses[0];
   const allLessons = course ? course.modules.flatMap((m) => m.lessons) : [];
@@ -435,20 +434,8 @@ export const LessonVideoPlayerPage: React.FC = () => {
   const enrollment = course ? enrolledCourses.find((e) => e.courseId === course.id) : undefined;
   const isCompleted = lesson ? enrollment?.completedLessonIds.includes(lesson.id) || false : false;
 
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [progress, setProgress] = useState(28);
-  const [speed, setSpeed] = useState('1.0x');
-
-  const media = analyzeMediaUrl(lesson?.videoUrl);
   const hasNotesUrl = Boolean(lesson?.notesUrl && /^https?:\/\//i.test(lesson.notesUrl));
-
-  useEffect(() => {
-    if (media || !isPlaying) return;
-    const t = window.setInterval(() => {
-      setProgress((p) => (p >= 100 ? 100 : p + 1));
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [isPlaying, media]);
+  const watermark = profile?.studentId ? `${profile.studentId} · ${profile.name}` : profile?.name;
 
   if (!course || !lesson) {
     return (
@@ -463,121 +450,20 @@ export const LessonVideoPlayerPage: React.FC = () => {
     <div className="min-h-full bg-[#FAF7F9] pb-10">
       <SubPageHeader title="Lesson Video Player" />
 
-      {/* Media Player Area: Real Cloudinary MP4/WebM, YouTube Embed, Zoom Recording Link, or Studio Preview */}
-      <div className="relative bg-[#110D0F] aspect-video max-h-[380px] w-full overflow-hidden">
-        {media?.kind === 'direct-video' && (
-          <video
-            key={media.url}
-            src={media.url}
-            controls
-            controlsList="nodownload"
-            disablePictureInPicture
-            onContextMenu={(e) => e.preventDefault()}
-            playsInline
-            poster={course.image}
-            className="w-full h-full object-contain bg-black"
-          />
-        )}
-
-        {(media?.kind === 'youtube' || media?.kind === 'embed') && media.embedUrl && (
-          <iframe
-            key={media.embedUrl}
-            src={media.embedUrl}
-            title={lesson.title}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        )}
-
-        {media && (media.kind === 'zoom' || media.kind === 'external' || media.kind === 'pdf') && (
-          <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center text-white">
-            <SafeImage
-              src={course.image}
-              alt={lesson.title}
-              className="absolute inset-0 w-full h-full object-cover opacity-30"
-            />
-            <div className="relative z-10 max-w-md space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-[#A50050] text-white flex items-center justify-center mx-auto shadow-lg">
-                <Video className="w-7 h-7" />
-              </div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#F8DDEB]">
-                {media.kind === 'zoom' ? 'Zoom Recorded Lecture' : 'External Recorded Lecture'}
-              </p>
-              <h2 className="text-base sm:text-lg font-bold leading-snug">{lesson.title}</h2>
-              <a
-                href={media.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs sm:text-sm font-semibold shadow-lg transition"
-              >
-                <ExternalLink className="w-4 h-4" />
-                {media.kind === 'zoom' ? 'Watch Zoom Recording' : 'Open Recorded Video'}
-              </a>
-            </div>
-          </div>
-        )}
-
-        {!media && (
-          <>
-            <SafeImage
-              src={course.image}
-              alt={lesson.title}
-              className={`w-full h-full object-cover transition duration-500 ${
-                isPlaying ? 'opacity-65 scale-[1.02]' : 'opacity-45'
-              }`}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/40 flex flex-col justify-between p-4 text-white">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#F8DDEB]">{course.shortCode} Studio Class</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSpeed((s) => (s === '1.0x' ? '1.25x' : s === '1.25x' ? '1.5x' : '1.0x'))
-                  }
-                  className="px-2.5 py-1 rounded-lg bg-white/15 text-[11px] font-mono"
-                >
-                  {speed}
-                </button>
-              </div>
-
-              <div className="flex flex-col items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPlaying(!isPlaying)}
-                  aria-label={isPlaying ? 'Pause video' : 'Play video'}
-                  className="w-16 h-16 rounded-full bg-[#A50050] hover:bg-[#840040] text-white flex items-center justify-center shadow-xl active:scale-95 transition"
-                >
-                  {isPlaying ? (
-                    <Pause className="w-7 h-7 fill-white" />
-                  ) : (
-                    <Play className="w-7 h-7 fill-white ml-0.5" />
-                  )}
-                </button>
-                <p className="text-[11px] text-white/75">
-                  Admin can attach Cloudinary MP4 or Zoom link for this lesson
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={progress}
-                  onChange={(e) => setProgress(Number(e.target.value))}
-                  aria-label="Video playback progress"
-                  className="w-full accent-[#A50050] cursor-pointer"
-                />
-                <div className="flex items-center justify-between text-[11px] font-mono text-white/85 tabular-nums">
-                  <span>{Math.floor((progress / 100) * 28)}:14</span>
-                  <span>{lesson.duration}</span>
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+      <ProfessionalVideoPlayer
+        title={lesson.title}
+        subtitle={`${course.shortCode} · Lesson ${currentIdx + 1}`}
+        videoUrl={lesson.videoUrl}
+        posterUrl={course.image}
+        watermarkText={watermark}
+        emptyHint="Admin can upload a direct video lecture (MP4/MOV) or attach a Zoom link for this lesson."
+        onEnded={() => {
+          if (!isCompleted && course) {
+            void toggleLessonComplete(course.id, lesson.id);
+            showToast('Lesson completed! Progress saved.');
+          }
+        }}
+      />
 
       {/* Lesson Details & Actions */}
       <div className="px-4 py-5 space-y-4">
@@ -777,7 +663,7 @@ export const LiveClassesPage: React.FC = () => {
   }
 
   if (watchingRecording) {
-    const recMedia = analyzeMediaUrl(watchingRecording.recordingUrl || watchingRecording.zoomLink);
+    const watermark = profile?.studentId ? `${profile.studentId} · ${profile.name}` : profile?.name;
     return (
       <div className="min-h-full bg-[#FAF7F9] pb-10">
         <SubPageHeader
@@ -785,83 +671,14 @@ export const LiveClassesPage: React.FC = () => {
           onBack={() => setWatchingRecordingId(null)}
         />
 
-        <div className="relative bg-[#110D0F] aspect-video max-h-[420px] w-full overflow-hidden">
-          {recMedia?.kind === 'direct-video' && (
-            <video
-              key={recMedia.url}
-              src={recMedia.url}
-              controls
-              controlsList="nodownload"
-              disablePictureInPicture
-              onContextMenu={(e) => e.preventDefault()}
-              playsInline
-              poster={watchingRecording.thumbnail}
-              className="w-full h-full object-contain bg-black"
-            />
-          )}
-
-          {(recMedia?.kind === 'youtube' || recMedia?.kind === 'embed') && recMedia.embedUrl && (
-            <iframe
-              key={recMedia.embedUrl}
-              src={recMedia.embedUrl}
-              title={watchingRecording.title}
-              className="w-full h-full border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          )}
-
-          {recMedia &&
-            (recMedia.kind === 'zoom' ||
-              recMedia.kind === 'external' ||
-              recMedia.kind === 'pdf') && (
-              <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center text-white">
-                <SafeImage
-                  src={watchingRecording.thumbnail}
-                  alt={watchingRecording.title}
-                  className="absolute inset-0 w-full h-full object-cover opacity-30"
-                />
-                <div className="relative z-10 max-w-md space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-[#A50050] text-white flex items-center justify-center mx-auto shadow-lg">
-                    <Play className="w-7 h-7 fill-white ml-0.5" />
-                  </div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#F8DDEB]">
-                    {recMedia.kind === 'zoom' ? 'Zoom Cloud Recording' : 'Recorded Lecture Link'}
-                  </p>
-                  <h2 className="text-base sm:text-lg font-bold leading-snug">
-                    {watchingRecording.title}
-                  </h2>
-                  <a
-                    href={recMedia.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs sm:text-sm font-semibold shadow-lg transition"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    {recMedia.kind === 'zoom' ? 'Open Zoom Recording' : 'Watch Recording'}
-                  </a>
-                </div>
-              </div>
-            )}
-
-          {!recMedia && (
-            <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center text-white">
-              <SafeImage
-                src={watchingRecording.thumbnail}
-                alt={watchingRecording.title}
-                className="absolute inset-0 w-full h-full object-cover opacity-30"
-              />
-              <div className="relative z-10 max-w-md space-y-2">
-                <Video className="w-10 h-10 text-[#D4A017] mx-auto" />
-                <h2 className="text-base font-bold">{watchingRecording.title}</h2>
-                <p className="text-xs text-white/80">
-                  Recording link has not been attached yet. Faculty/Admin can add a Cloudinary MP4 or
-                  Zoom Recording link in Admin Panel → Live Classes.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
+        <ProfessionalVideoPlayer
+          title={watchingRecording.title}
+          subtitle={`${watchingRecording.courseName} · ${watchingRecording.faculty}`}
+          videoUrl={watchingRecording.recordingUrl || watchingRecording.zoomLink}
+          posterUrl={watchingRecording.thumbnail}
+          watermarkText={watermark}
+          emptyHint="Recording video has not been uploaded yet. Admin can upload MP4/MOV video directly in Admin Panel → Live & Recorded."
+        />
 
         <div className="px-4 py-5 space-y-4">
           <div className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-2">
