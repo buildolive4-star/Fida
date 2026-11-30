@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   CloudUpload,
+  CreditCard,
   Edit3,
   ExternalLink,
   FileText,
@@ -22,6 +23,7 @@ import {
   LogOut,
   Plus,
   Radio,
+  RefreshCw,
   Settings,
   Shield,
   ShieldCheck,
@@ -35,7 +37,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ASSETS, HERO_SLIDES } from '../data/mockData';
-import { FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
+import { auth, FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
 import {
   CoAdminPermission,
   CourseItem,
@@ -61,6 +63,11 @@ import {
   isCloudinaryVideoUrl,
   uploadToCloudinary,
 } from '../utils/cloudinary';
+import {
+  checkIfdaPaymentGateway,
+  fetchIfdaAdminTransactions,
+  IfdaServerPaymentRecord,
+} from '../utils/paymentApi';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
 
@@ -885,6 +892,43 @@ export const AdminDashboardPage: React.FC = () => {
       ? instituteConfig.heroSlides
       : HERO_SLIDES
   );
+
+  const [rzpGateway, setRzpGateway] = useState<{
+    checked: boolean;
+    reachable: boolean;
+    razorpayConfigured: boolean;
+  }>({ checked: false, reachable: false, razorpayConfigured: false });
+  const [rzpTransactions, setRzpTransactions] = useState<IfdaServerPaymentRecord[]>([]);
+  const [rzpTotalRevenue, setRzpTotalRevenue] = useState<number>(0);
+  const [rzpLoading, setRzpLoading] = useState<boolean>(false);
+
+  const loadGatewayAndTransactions = React.useCallback(async () => {
+    setRzpLoading(true);
+    try {
+      const status = await checkIfdaPaymentGateway();
+      setRzpGateway({
+        checked: true,
+        reachable: status.reachable,
+        razorpayConfigured: status.razorpayConfigured,
+      });
+      if (status.reachable && adminRole === 'main-admin' && auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        const txRes = await fetchIfdaAdminTransactions(token);
+        if (txRes.ok) {
+          setRzpTransactions(txRes.transactions);
+          setRzpTotalRevenue(txRes.totalRevenue);
+        }
+      }
+    } finally {
+      setRzpLoading(false);
+    }
+  }, [adminRole]);
+
+  useEffect(() => {
+    if (section === 'admissions') {
+      void loadGatewayAndTransactions();
+    }
+  }, [section, loadGatewayAndTransactions]);
 
   useEffect(() => {
     setCloudName(instituteConfig.cloudinaryCloudName || DEFAULT_CLOUDINARY_CLOUD_NAME);
@@ -3175,9 +3219,114 @@ export const AdminDashboardPage: React.FC = () => {
           {/* ================= SECTION: ADMISSIONS, FEES & CERTIFICATES ================= */}
           {section === 'admissions' && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-[#181818]">
-                Admissions, Fee Installments &amp; Certificates
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-xl font-bold text-[#181818]">
+                  Admissions, Fee Installments &amp; Certificates
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => void loadGatewayAndTransactions()}
+                  disabled={rzpLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/15 bg-white text-xs font-semibold text-[#181818] hover:bg-black/[0.03] disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${rzpLoading ? 'animate-spin' : ''}`} />
+                  Refresh Razorpay Status
+                </button>
+              </div>
+
+              {/* Razorpay Server Gateway Card */}
+              <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-[#F9E4EF] text-[#A50050] flex items-center justify-center shrink-0">
+                      <CreditCard className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-[#181818]">
+                        IFDA Razorpay Payment Gateway
+                      </h2>
+                      <p className="text-xs text-[#666]">
+                        Server-verified Razorpay orders (strictly isolated to IFDA) + UPI QR fallback
+                      </p>
+                    </div>
+                  </div>
+                  {rzpGateway.checked ? (
+                    rzpGateway.reachable && rzpGateway.razorpayConfigured ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Connected &amp; Ready
+                      </span>
+                    ) : rzpGateway.reachable ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200">
+                        Server Online · Add RAZORPAY_KEY_ID &amp; RAZORPAY_KEY_SECRET in Env
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-50 text-red-700 text-xs font-semibold border border-red-200">
+                        Payment Server Offline · Using UPI QR Fallback
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-xs text-[#666]">Checking gateway...</span>
+                  )}
+                </div>
+
+                {adminRole === 'main-admin' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div className="rounded-lg bg-[#FAF7F9] border border-black/[0.06] px-3.5 py-2.5">
+                      <p className="text-[11px] text-[#666] font-medium">IFDA Razorpay Revenue</p>
+                      <p className="text-base font-bold text-[#181818] tabular-nums">
+                        ₹{rzpTotalRevenue.toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-[#FAF7F9] border border-black/[0.06] px-3.5 py-2.5">
+                      <p className="text-[11px] text-[#666] font-medium">Captured IFDA Orders</p>
+                      <p className="text-base font-bold text-[#A50050] tabular-nums">
+                        {rzpTransactions.length}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-[#FAF7F9] border border-black/[0.06] px-3.5 py-2.5">
+                      <p className="text-[11px] text-[#666] font-medium">Isolation Filter</p>
+                      <p className="text-xs font-semibold text-[#181818] mt-1">
+                        notes.app = &quot;IFDA&quot; only
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {adminRole === 'main-admin' && rzpTransactions.length > 0 && (
+                  <div className="pt-2 border-t border-black/[0.06] space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#666]">
+                      Recent Captured IFDA Razorpay Payments
+                    </p>
+                    <div className="divide-y divide-black/[0.05] rounded-lg border border-black/[0.06] bg-[#FCFAFB]">
+                      {rzpTransactions.slice(0, 5).map((tx) => (
+                        <div
+                          key={tx.paymentId}
+                          className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[#181818]">
+                              {tx.studentName || tx.itemTitle || 'IFDA Payment'}
+                            </span>{' '}
+                            <span className="text-[#666]">
+                              · {tx.paymentType} ·{' '}
+                              <span className="font-mono">{tx.paymentId}</span>
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-bold text-[#A50050] tabular-nums">
+                              ₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                              Captured
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Issue Certificate Form */}
               <form
@@ -3279,9 +3428,17 @@ export const AdminDashboardPage: React.FC = () => {
                                   : ''}
                               </span>
                               {adm.utrNumber && (
-                                <span className="font-mono text-[#333] bg-[#F4EEF1] px-2 py-0.5 rounded-md">
-                                  UTR: {adm.utrNumber}
-                                </span>
+                                <>
+                                  <span className="font-mono text-[#333] bg-[#F4EEF1] px-2 py-0.5 rounded-md">
+                                    UTR: {adm.utrNumber}
+                                  </span>
+                                  {(adm.utrNumber.startsWith('pay_') ||
+                                    rzpTransactions.some((t) => t.paymentId === adm.utrNumber)) && (
+                                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                                      Razorpay Captured ✓
+                                    </span>
+                                  )}
+                                </>
                               )}
                               {adm.paymentScreenshotUrl && (
                                 <a
@@ -3360,9 +3517,17 @@ export const AdminDashboardPage: React.FC = () => {
                           </p>
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
                             {pay.utrNumber && (
-                              <span className="font-mono bg-[#F4EEF1] px-2 py-0.5 rounded-md">
-                                UTR: {pay.utrNumber}
-                              </span>
+                              <>
+                                <span className="font-mono bg-[#F4EEF1] px-2 py-0.5 rounded-md">
+                                  UTR: {pay.utrNumber}
+                                </span>
+                                {(pay.utrNumber.startsWith('pay_') ||
+                                  rzpTransactions.some((t) => t.paymentId === pay.utrNumber)) && (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                                    Razorpay Captured ✓
+                                  </span>
+                                )}
+                              </>
                             )}
                             {pay.paymentScreenshotUrl && (
                               <a

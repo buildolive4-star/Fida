@@ -33,6 +33,7 @@ jobs:
         run: npm run build
         env:
           GITHUB_ACTIONS: "true"
+          VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
 
       - name: Install Capacitor Android tooling
         run: npm install --no-save --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
@@ -109,7 +110,7 @@ jobs:
           print("Applied IFDA launcher icons and splash screens successfully.")
           PY
 
-      - name: Enable Native Android Security (FLAG_SECURE) & Live Camera/Mic Permissions
+      - name: Enable Native Android Security (FLAG_SECURE), External Chrome Checkout & Live Camera/Mic Permissions
         run: |
           python3 - <<'PY'
           manifest_path = "android/app/src/main/AndroidManifest.xml"
@@ -124,34 +125,105 @@ jobs:
               '    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
           ]
           missing = [line for line in additions if line.strip() not in xml]
-          if missing:
-              xml = xml.replace("<application", "\n".join(missing) + "\n\n    <application", 1)
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(xml)
-          print("Patched AndroidManifest.xml with CAMERA & RECORD_AUDIO permissions.")
+          queries_block = (
+              '    <queries>\n'
+              '        <package android:name="com.android.chrome" />\n'
+              '        <intent>\n'
+              '            <action android:name="android.intent.action.VIEW" />\n'
+              '            <data android:scheme="https" />\n'
+              '        </intent>\n'
+              '    </queries>\n'
+          )
+          insert_prefix = "\n".join(missing) + ("\n" if missing else "")
+          if "<queries>" not in xml:
+              insert_prefix += queries_block
+          if insert_prefix:
+              xml = xml.replace("<application", insert_prefix + "\n    <application", 1)
+
+          if 'android:scheme="ifda"' not in xml:
+              deep_link_filter = (
+                  '\n            <intent-filter>\n'
+                  '                <action android:name="android.intent.action.VIEW" />\n'
+                  '                <category android:name="android.intent.category.DEFAULT" />\n'
+                  '                <category android:name="android.intent.category.BROWSABLE" />\n'
+                  '                <data android:scheme="ifda" android:host="payment-result" />\n'
+                  '            </intent-filter>'
+              )
+              xml = xml.replace("</activity>", deep_link_filter + "\n        </activity>", 1)
+
+          if 'android:launchMode=' not in xml:
+              xml = xml.replace(
+                  'android:name=".MainActivity"',
+                  'android:name=".MainActivity"\n            android:launchMode="singleTask"',
+                  1,
+              )
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          print("Patched AndroidManifest.xml with CAMERA, Chrome query, and ifda:// deep-link filter.")
           PY
 
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
-          echo "Patching $MAIN_ACT with FLAG_SECURE + WebRTC WebView Camera/Mic permissions"
+          echo "Patching $MAIN_ACT with FLAG_SECURE, External Chrome Checkout Bridge & WebRTC Camera/Mic"
           cat > "$MAIN_ACT" <<'EOF'
           package com.ifda.studentapp;
 
           import android.Manifest;
+          import android.content.Intent;
           import android.content.pm.PackageManager;
+          import android.net.Uri;
           import android.os.Bundle;
           import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
+          import android.webkit.WebResourceRequest;
           import android.webkit.WebView;
           import androidx.activity.OnBackPressedCallback;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebChromeClient;
+          import com.getcapacitor.BridgeWebViewClient;
           import java.util.ArrayList;
           import java.util.List;
 
           public class MainActivity extends BridgeActivity {
               private static final int MEDIA_PERMISSION_REQ = 1042;
+              private static final String EXTERNAL_PAYMENT_PREFIX = "https://jaiambey.shop/ifda-pay";
+
+              private void launchExternalChrome(String url) {
+                  if (url == null || url.isEmpty()) return;
+                  try {
+                      Uri uri = Uri.parse(url);
+                      Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
+                      chromeIntent.setPackage("com.android.chrome");
+                      chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(chromeIntent);
+                  } catch (Exception e) {
+                      try {
+                          Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                          fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(fallbackIntent);
+                      } catch (Exception ignored) {
+                      }
+                  }
+              }
+
+              private void handlePaymentDeepLink(Intent intent) {
+                  if (intent == null) return;
+                  Uri data = intent.getData();
+                  if (data == null || !"ifda".equalsIgnoreCase(data.getScheme())) return;
+                  final String safeUrl = data.toString()
+                      .replace("\\", "\\\\")
+                      .replace("'", "\\'");
+                  WebView webView = (this.bridge != null) ? this.bridge.getWebView() : null;
+                  if (webView != null) {
+                      webView.post(() -> webView.evaluateJavascript(
+                          "window.dispatchEvent(new CustomEvent('ifda-payment-deep-link', { detail: '" + safeUrl + "' }));",
+                          null
+                      ));
+                  }
+              }
 
               private void ensureMediaPermissions() {
                   String[] needed = new String[] {
@@ -183,7 +255,29 @@ jobs:
                   ensureMediaPermissions();
 
                   if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                      WebView webView = this.bridge.getWebView();
+                      webView.addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void openInChrome(String targetUrl) {
+                              runOnUiThread(() -> launchExternalChrome(targetUrl));
+                          }
+                      }, "IFDAAndroidBridge");
+
+                      webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                          @Override
+                          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                              String reqUrl = (request != null && request.getUrl() != null)
+                                  ? request.getUrl().toString()
+                                  : "";
+                              if (reqUrl.startsWith(EXTERNAL_PAYMENT_PREFIX)) {
+                                  launchExternalChrome(reqUrl);
+                                  return true;
+                              }
+                              return super.shouldOverrideUrlLoading(view, request);
+                          }
+                      });
+
+                      webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                           @Override
                           public void onPermissionRequest(final PermissionRequest request) {
                               runOnUiThread(() -> {
@@ -216,12 +310,22 @@ jobs:
                           }
                       }
                   });
+
+                  handlePaymentDeepLink(getIntent());
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handlePaymentDeepLink(intent);
               }
 
               @Override
               public void onResume() {
                   super.onResume();
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                  handlePaymentDeepLink(getIntent());
               }
           }
           EOF

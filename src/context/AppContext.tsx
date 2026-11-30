@@ -66,6 +66,10 @@ import {
   DEFAULT_CLOUDINARY_CLOUD_NAME,
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
 } from '../utils/cloudinary';
+import {
+  fetchIfdaUserPayments,
+  IfdaServerPaymentRecord,
+} from '../utils/paymentApi';
 
 export interface AuthActionResult {
   ok: boolean;
@@ -159,6 +163,9 @@ interface AppContextValue {
   markAllNotificationsRead: () => Promise<void>;
 
   payments: PaymentRecord[];
+  verifiedServerPayments: IfdaServerPaymentRecord[];
+  registerVerifiedServerPayment: (rec: IfdaServerPaymentRecord) => void;
+  isServerPaymentVerified: (keyOrPaymentId?: string) => boolean;
   submitInstallmentPayment: (
     paymentId: string,
     method: string,
@@ -424,6 +431,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [personalNotifs, setPersonalNotifs] = useState<NotificationItem[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<NotificationItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [verifiedServerPayments, setVerifiedServerPayments] = useState<
+    IfdaServerPaymentRecord[]
+  >([]);
   const [myShopOrders, setMyShopOrders] = useState<ShopOrder[]>([]);
   const [attendance] = useState<AttendanceRecord[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioWork[]>([]);
@@ -733,9 +743,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // 3. Student Private Data Listeners (Only when authenticated — sets exact Firestore state!)
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady || !firebaseUser) {
+      setVerifiedServerPayments([]);
+      return;
+    }
     const uid = firebaseUser.uid;
     const unsubs: (() => void)[] = [];
+
+    // Hydrate server-verified Razorpay payments (non-blocking)
+    let cancelled = false;
+    firebaseUser
+      .getIdToken()
+      .then((tok) => fetchIfdaUserPayments(uid, tok))
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          setVerifiedServerPayments(list);
+        }
+      })
+      .catch(() => {});
+    unsubs.push(() => {
+      cancelled = true;
+    });
 
     unsubs.push(
       onSnapshot(
@@ -1741,6 +1769,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const registerVerifiedServerPayment = (rec: IfdaServerPaymentRecord) => {
+    setVerifiedServerPayments((prev) => {
+      if (prev.some((p) => p.paymentId === rec.paymentId)) return prev;
+      return [rec, ...prev];
+    });
+  };
+
+  const isServerPaymentVerified = (keyOrPaymentId?: string): boolean => {
+    if (!keyOrPaymentId) return false;
+    const clean = keyOrPaymentId.trim();
+    if (!clean) return false;
+    return verifiedServerPayments.some(
+      (p) =>
+        p.verified &&
+        (p.status === 'CAPTURED' || p.status === 'AUTHORIZED') &&
+        (p.itemId === clean || p.paymentId === clean || p.orderRef === clean || p.courseId === clean)
+    );
+  };
+
   const placeShopOrder = async (order: {
     product: ShopProduct;
     quantity: number;
@@ -2603,6 +2650,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationRead,
         markAllNotificationsRead,
         payments,
+        verifiedServerPayments,
+        registerVerifiedServerPayment,
+        isServerPaymentVerified,
         submitInstallmentPayment,
         submitLiveClassPayment,
         myShopOrders,

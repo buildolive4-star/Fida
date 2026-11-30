@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Copy,
+  CreditCard,
   Package,
   Search,
   ShoppingBag,
@@ -12,6 +13,7 @@ import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { ShopProduct } from '../types/app';
 import { uploadToCloudinary } from '../utils/cloudinary';
+import { openIfdaRazorpayCheckout } from '../utils/paymentApi';
 
 const SHOP_CATEGORIES = [
   'All',
@@ -28,7 +30,9 @@ export const ShopPage: React.FC = () => {
     myShopOrders,
     placeShopOrder,
     profile,
+    firebaseUser,
     instituteConfig,
+    registerVerifiedServerPayment,
     showToast,
   } = useApp();
 
@@ -49,6 +53,7 @@ export const ShopPage: React.FC = () => {
   const [receiptUrl, setReceiptUrl] = useState('');
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
 
   const filteredProducts = useMemo(() => {
@@ -441,6 +446,65 @@ export const ShopPage: React.FC = () => {
 
             {paymentMethod === 'UPI' && (
               <div className="p-3.5 rounded-xl bg-[#F9E4EF]/60 border border-[#A50050]/20 space-y-2.5">
+                <button
+                  type="button"
+                  disabled={payingOnline || placing}
+                  onClick={async () => {
+                    if (!buyerName.trim() || !buyerPhone.trim() || !address.trim()) {
+                      setCheckoutError('Please fill in your name, mobile number, and delivery address first.');
+                      return;
+                    }
+                    setCheckoutError('');
+                    setPayingOnline(true);
+                    try {
+                      const totalAmt = checkoutProduct.price * quantity;
+                      const verified = await openIfdaRazorpayCheckout({
+                        amount: totalAmt,
+                        paymentType: 'SHOP_ORDER',
+                        itemId: checkoutProduct.id,
+                        itemTitle: `${checkoutProduct.name} × ${quantity}`,
+                        studentName: buyerName,
+                        studentEmail: profile.email || '',
+                        studentPhone: buyerPhone,
+                        userId: firebaseUser?.uid || '',
+                      });
+                      registerVerifiedServerPayment(verified);
+                      const created = await placeShopOrder({
+                        product: checkoutProduct,
+                        quantity,
+                        studentName: buyerName,
+                        studentPhone: buyerPhone,
+                        shippingAddress: address,
+                        paymentMethod: 'UPI',
+                        utrNumber: verified.paymentId,
+                        paymentScreenshotUrl: '',
+                      });
+                      if (created) {
+                        setCheckoutProduct(null);
+                        setTab('orders');
+                        showToast('Order paid & verified via Razorpay!');
+                      }
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Online payment failed.';
+                      if (msg !== 'Payment cancelled.') {
+                        setCheckoutError(msg);
+                      }
+                    } finally {
+                      setPayingOnline(false);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>
+                    {payingOnline
+                      ? 'Waiting for Chrome Payment...'
+                      : `Pay ₹${(checkoutProduct.price * quantity).toLocaleString('en-IN')} in Chrome (Razorpay)`}
+                  </span>
+                </button>
+                <p className="text-[10px] text-center text-[#666] font-semibold">
+                  — OR pay via UPI QR &amp; enter UTR below —
+                </p>
                 {instituteConfig.paymentQrUrl && (
                   <div className="w-36 h-36 mx-auto rounded-xl overflow-hidden bg-white p-1.5 border border-black/10">
                     <SafeImage

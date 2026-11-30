@@ -11,6 +11,7 @@ import {
   ChevronUp,
   CloudUpload,
   Copy,
+  CreditCard,
   Download,
   ExternalLink,
   FileText,
@@ -30,6 +31,7 @@ import {
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
   uploadToCloudinary,
 } from '../utils/cloudinary';
+import { openIfdaRazorpayCheckout } from '../utils/paymentApi';
 import { LiveClassItem } from '../types/app';
 
 /* ============================================================
@@ -575,6 +577,8 @@ export const LiveClassesPage: React.FC = () => {
     remindedClassIds,
     toggleClassReminder,
     submitLiveClassPayment,
+    registerVerifiedServerPayment,
+    isServerPaymentVerified,
     navigate,
     showToast,
   } = useApp();
@@ -587,6 +591,7 @@ export const LiveClassesPage: React.FC = () => {
   const [proofUrl, setProofUrl] = useState('');
   const [uploadingProof, setUploadingProof] = useState(false);
   const [submittingPay, setSubmittingPay] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
 
   const joinedWebRtcClass = liveClasses.find((c) => c.id === joinedWebRtcClassId);
   const watchingRecording = liveClasses.find((c) => c.id === watchingRecordingId);
@@ -741,7 +746,11 @@ export const LiveClassesPage: React.FC = () => {
             const pendingRecord = payments.find(
               (p) => p.courseId === cls.id && p.status === 'Pending'
             );
-            const isUnlocked = !isPaidClass || Boolean(paidRecord) || adminRole !== 'none';
+            const serverPaid =
+              isServerPaymentVerified(cls.id) ||
+              (pendingRecord?.utrNumber ? isServerPaymentVerified(pendingRecord.utrNumber) : false);
+            const isUnlocked =
+              !isPaidClass || Boolean(paidRecord) || serverPaid || adminRole !== 'none';
 
             return (
               <article
@@ -928,6 +937,58 @@ export const LiveClassesPage: React.FC = () => {
                   ₹{(payingClass.price || 0).toLocaleString('en-IN')}/-
                 </span>
               </div>
+
+              <button
+                type="button"
+                disabled={payingOnline || submittingPay}
+                onClick={async () => {
+                  if (!payingClass) return;
+                  setPayingOnline(true);
+                  try {
+                    const verified = await openIfdaRazorpayCheckout({
+                      amount: Math.max(1, Number(payingClass.price) || 0),
+                      paymentType: 'LIVE_CLASS',
+                      itemId: payingClass.id,
+                      courseId: payingClass.id,
+                      itemTitle: payingClass.title,
+                      studentName: profile.name || firebaseUser?.displayName || 'Student',
+                      studentEmail: profile.email || firebaseUser?.email || '',
+                      studentPhone: profile.phone || '',
+                      userId: firebaseUser?.uid || '',
+                    });
+                    registerVerifiedServerPayment(verified);
+                    await submitLiveClassPayment(
+                      payingClass,
+                      `Razorpay Online (${verified.method})`,
+                      verified.paymentId,
+                      ''
+                    );
+                    setPayingClass(null);
+                    setUtrInput('');
+                    setProofUrl('');
+                    showToast('Payment verified! Class unlocked immediately.');
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Online payment failed.';
+                    if (msg !== 'Payment cancelled.') {
+                      showToast(msg);
+                    }
+                  } finally {
+                    setPayingOnline(false);
+                  }
+                }}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>
+                  {payingOnline
+                    ? 'Waiting for Chrome Payment...'
+                    : `Pay ₹${(payingClass.price || 0).toLocaleString('en-IN')} in Chrome (Razorpay / UPI)`}
+                </span>
+              </button>
+
+              <p className="text-[11px] text-center text-[#666] font-semibold">
+                — OR pay manually via UPI QR &amp; submit UTR —
+              </p>
 
               {(instituteConfig.upiId || instituteConfig.paymentQrUrl) ? (
                 <div className="p-4 rounded-xl bg-white border border-black/10 space-y-3 text-center">

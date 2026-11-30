@@ -7,12 +7,14 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  CreditCard,
   FileUp,
   GraduationCap,
   IndianRupee,
   Monitor,
   Search,
   Share2,
+  ShieldCheck,
   Star,
   Upload,
   Users,
@@ -20,6 +22,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { uploadToCloudinary } from '../utils/cloudinary';
+import { openIfdaRazorpayCheckout } from '../utils/paymentApi';
 
 const CATEGORIES = [
   'All',
@@ -375,6 +378,7 @@ export const AdmissionFormPage: React.FC = () => {
     instituteConfig,
     firebaseUser,
     enrollInCourse,
+    registerVerifiedServerPayment,
     navigate,
     showToast,
   } = useApp();
@@ -383,6 +387,8 @@ export const AdmissionFormPage: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
   const [applicationRef, setApplicationRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
+  const [razorpayPaidId, setRazorpayPaidId] = useState('');
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -943,12 +949,76 @@ export const AdmissionFormPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Mandatory UPI / QR Fee Payment Details */}
+              {/* Mandatory Online Razorpay OR UPI / QR Fee Payment */}
               {amountDueNow > 0 && (
                 <div className="rounded-2xl bg-[#FFF6FA] border border-[#A50050]/25 p-4 space-y-3">
                   <p className="text-xs font-bold text-[#A50050] uppercase tracking-wider">
-                    Step A: Pay ₹{amountDueNow.toLocaleString('en-IN')}/- via UPI / QR Code
+                    Step A: Pay ₹{amountDueNow.toLocaleString('en-IN')}/- Fee
                   </p>
+
+                  {razorpayPaidId ? (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 text-emerald-900">
+                      <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                      <div className="text-xs">
+                        <p className="font-bold">Razorpay Payment Verified ✓</p>
+                        <p className="font-mono text-[11px] mt-0.5">ID: {razorpayPaidId}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={payingOnline}
+                      onClick={async () => {
+                        setError('');
+                        setPayingOnline(true);
+                        try {
+                          const verified = await openIfdaRazorpayCheckout({
+                            amount: amountDueNow,
+                            paymentType: 'ADMISSION',
+                            itemId: selectedCourse.id,
+                            courseId: selectedCourse.id,
+                            installmentNumber: 1,
+                            itemTitle: `${selectedCourse.shortCode} ${
+                              effectivePlan === 'full' ? 'Full Fee' : 'Admission Installment 1'
+                            }`,
+                            studentName: form.fullName || profile.name,
+                            studentEmail: form.email || profile.email,
+                            studentPhone: form.mobile || profile.phone,
+                            userId: firebaseUser?.uid || '',
+                          });
+                          registerVerifiedServerPayment(verified);
+                          setRazorpayPaidId(verified.paymentId);
+                          setForm((prev) => ({
+                            ...prev,
+                            paymentMethod: `Razorpay Online (${verified.method})`,
+                            utrNumber: verified.paymentId,
+                          }));
+                          showToast('Payment verified! Tap Submit Admission Form below.');
+                        } catch (err) {
+                          const msg = err instanceof Error ? err.message : 'Online payment failed.';
+                          if (msg !== 'Payment cancelled.') {
+                            showToast(msg);
+                          }
+                        } finally {
+                          setPayingOnline(false);
+                        }
+                      }}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      <span>
+                        {payingOnline
+                          ? 'Waiting for Chrome Payment...'
+                          : `Pay ₹${amountDueNow.toLocaleString('en-IN')} in Chrome (Razorpay / UPI)`}
+                      </span>
+                    </button>
+                  )}
+
+                  {!razorpayPaidId && (
+                    <p className="text-[11px] text-center text-[#666] font-semibold">
+                      — OR pay manually via Institute UPI / QR below —
+                    </p>
+                  )}
 
                   {instituteConfig.paymentQrUrl && (
                     <div className="w-40 h-40 mx-auto rounded-xl overflow-hidden bg-white p-2 border border-black/10">

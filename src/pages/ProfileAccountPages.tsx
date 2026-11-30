@@ -26,6 +26,7 @@ import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
 import { ScreenId } from '../types/app';
 import { uploadToCloudinary } from '../utils/cloudinary';
+import { openIfdaRazorpayCheckout } from '../utils/paymentApi';
 
 /* ============================================================
    SCREEN 24: STUDENT NOTIFICATIONS PAGE
@@ -473,18 +474,33 @@ export const EditProfilePage: React.FC = () => {
    SCREEN 27: MY PAYMENTS PAGE
 ============================================================ */
 export const MyPaymentsPage: React.FC = () => {
-  const { payments, instituteConfig, submitInstallmentPayment, showToast } = useApp();
+  const {
+    payments,
+    profile,
+    firebaseUser,
+    instituteConfig,
+    submitInstallmentPayment,
+    registerVerifiedServerPayment,
+    isServerPaymentVerified,
+    showToast,
+  } = useApp();
   const [payingId, setPayingId] = useState<string | null>(null);
   const [utrInput, setUtrInput] = useState('');
   const [receiptUrl, setReceiptUrl] = useState('');
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [payingOnlineId, setPayingOnlineId] = useState<string | null>(null);
+
+  const isPaymentEffectivePaid = (p: (typeof payments)[number]) =>
+    p.status === 'Paid' ||
+    isServerPaymentVerified(p.id) ||
+    (p.utrNumber ? isServerPaymentVerified(p.utrNumber) : false);
 
   const totalPaid = payments
-    .filter((p) => p.status === 'Paid')
+    .filter((p) => isPaymentEffectivePaid(p))
     .reduce((sum, p) => sum + p.amount, 0);
   const totalPending = payments
-    .filter((p) => p.status !== 'Paid')
+    .filter((p) => !isPaymentEffectivePaid(p))
     .reduce((sum, p) => sum + p.amount, 0);
 
   const handleReceiptUpload = async (file?: File) => {
@@ -559,7 +575,7 @@ export const MyPaymentsPage: React.FC = () => {
             </div>
           ) : (
             payments.map((pay) => {
-              const isPaid = pay.status === 'Paid';
+              const isPaid = isPaymentEffectivePaid(pay);
               const hasSubmittedUtr = Boolean(pay.utrNumber && pay.utrNumber.trim().length > 0);
               const isExpanded = payingId === pay.id;
 
@@ -640,6 +656,56 @@ export const MyPaymentsPage: React.FC = () => {
 
                   {!isPaid && isExpanded && (
                     <div className="pt-3 border-t border-black/[0.06] space-y-2.5 bg-[#FFF6FA] p-3 rounded-xl">
+                      <button
+                        type="button"
+                        disabled={payingOnlineId === pay.id || submitting}
+                        onClick={async () => {
+                          setPayingOnlineId(pay.id);
+                          try {
+                            const verified = await openIfdaRazorpayCheckout({
+                              amount: Math.max(1, pay.amount),
+                              paymentType: 'INSTALLMENT',
+                              itemId: pay.id,
+                              courseId: pay.courseId || '',
+                              installmentNumber: pay.installmentNumber || 1,
+                              itemTitle: pay.title,
+                              studentName: profile.name || pay.studentName || 'Student',
+                              studentEmail: profile.email || firebaseUser?.email || '',
+                              studentPhone: profile.phone || '',
+                              userId: firebaseUser?.uid || '',
+                            });
+                            registerVerifiedServerPayment(verified);
+                            await submitInstallmentPayment(
+                              pay.id,
+                              `Razorpay Online (${verified.method})`,
+                              verified.paymentId,
+                              ''
+                            );
+                            setPayingId(null);
+                            showToast('Installment verified via Razorpay!');
+                          } catch (err) {
+                            const msg = err instanceof Error ? err.message : 'Online payment failed.';
+                            if (msg !== 'Payment cancelled.') {
+                              showToast(msg);
+                            }
+                          } finally {
+                            setPayingOnlineId(null);
+                          }
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>
+                          {payingOnlineId === pay.id
+                            ? 'Waiting for Chrome Payment...'
+                            : `Pay ₹${pay.amount.toLocaleString('en-IN')} in Chrome (Razorpay)`}
+                        </span>
+                      </button>
+
+                      <p className="text-[10px] text-center text-[#666] font-semibold">
+                        — OR pay via UPI QR &amp; submit UTR —
+                      </p>
+
                       {instituteConfig.paymentQrUrl && (
                         <div className="w-36 h-36 mx-auto rounded-xl overflow-hidden bg-white p-1.5 border border-black/10">
                           <SafeImage

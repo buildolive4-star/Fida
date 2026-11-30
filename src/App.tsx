@@ -2,6 +2,7 @@ import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScreenGuard } from './components/ScreenGuard';
+import { ChromePaymentModal } from './components/ChromePaymentModal';
 import {
   BottomNavBar,
   MainHeader,
@@ -186,6 +187,9 @@ const AppRouter: React.FC = () => {
 
         {/* Screenshot & Screen Recording Protection Layer */}
         <ScreenGuard />
+
+        {/* External Chrome Payment Waiting Overlay */}
+        <ChromePaymentModal />
       </div>
     </div>
   );
