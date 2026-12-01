@@ -766,6 +766,16 @@ app.get('/api/ifda/user-payments/:userId', handleUserPayments);
 app.get('/ifda/admin/transactions', handleAdminTransactions);
 app.get('/api/ifda/admin/transactions', handleAdminTransactions);
 app.get('/ifda-pay', handleHostedCheckoutPage);
+app.get('/download/server.js', (_req: Request, res: Response) => {
+  const filePath = path.resolve(__dirname, 'server.js');
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).send('server.js not found');
+  }
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="server.js"');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.sendFile(filePath);
+});
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

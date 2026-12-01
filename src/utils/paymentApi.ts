@@ -31,7 +31,7 @@ export interface IfdaServerPaymentRecord {
 export const DEFAULT_IFDA_PAYMENT_SERVER = 'https://jaiambey.shop';
 export const DEFAULT_IFDA_PAYMENT_DISPLAY_NAME = 'IFDA – Institute of Fashion Design & Art';
 
-export type ActiveGatewayProvider = 'razorpay' | 'phonepe' | 'upi-only';
+export type ActiveGatewayProvider = 'razorpay' | 'upi-only';
 
 export interface RuntimePaymentGatewayConfig {
   serverUrl: string;
@@ -63,7 +63,7 @@ export function setRuntimePaymentGatewayConfig(cfg: Partial<RuntimePaymentGatewa
         ? sanitizePaymentServerUrl(cfg.serverUrl)
         : runtimeGatewayConfig.serverUrl,
     provider:
-      cfg.provider === 'phonepe' || cfg.provider === 'upi-only' || cfg.provider === 'razorpay'
+      cfg.provider === 'upi-only' || cfg.provider === 'razorpay'
         ? cfg.provider
         : runtimeGatewayConfig.provider,
     displayName:
@@ -84,7 +84,6 @@ export function getRuntimePaymentGatewayConfig(): RuntimePaymentGatewayConfig {
 
 export function getGatewayProviderLabel(provider?: ActiveGatewayProvider): string {
   const active = provider || runtimeGatewayConfig.provider;
-  if (active === 'phonepe') return 'PhonePe / UPI';
   if (active === 'upi-only') return 'UPI QR';
   return 'Razorpay / UPI';
 }
@@ -102,28 +101,25 @@ export function getPaymentServerBaseUrl(overrideUrl?: string): string {
 export async function checkIfdaPaymentGateway(overrideUrl?: string): Promise<{
   reachable: boolean;
   razorpayConfigured: boolean;
-  phonepeConfigured: boolean;
   serverUrl: string;
 }> {
   const base = getPaymentServerBaseUrl(overrideUrl);
   try {
     const res = await fetch(`${base}/api/ifda/health`, { method: 'GET', cache: 'no-store' });
     if (!res.ok) {
-      return { reachable: false, razorpayConfigured: false, phonepeConfigured: false, serverUrl: base };
+      return { reachable: false, razorpayConfigured: false, serverUrl: base };
     }
     const data = (await res.json()) as {
       ok?: boolean;
       razorpayConfigured?: boolean;
-      phonepeConfigured?: boolean;
     };
     return {
       reachable: Boolean(data.ok),
       razorpayConfigured: Boolean(data.razorpayConfigured),
-      phonepeConfigured: Boolean(data.phonepeConfigured),
       serverUrl: base,
     };
   } catch {
-    return { reachable: false, razorpayConfigured: false, phonepeConfigured: false, serverUrl: base };
+    return { reachable: false, razorpayConfigured: false, serverUrl: base };
   }
 }
 
@@ -192,10 +188,6 @@ export function buildIfdaChromePayUrl(input: OpenIfdaCheckoutInput, orderRef: st
   params.set('amount', String(Math.max(1, Math.round(Number(input.amount) || 0))));
   params.set('paymentType', input.paymentType);
   params.set('itemTitle', String(input.itemTitle || 'IFDA Institute Fee').slice(0, 100));
-  params.set(
-    'gateway',
-    runtimeGatewayConfig.provider === 'phonepe' ? 'phonepe' : 'razorpay'
-  );
   params.set(
     'brandName',
     (runtimeGatewayConfig.displayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME).slice(0, 100)

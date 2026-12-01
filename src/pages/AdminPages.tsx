@@ -967,13 +967,11 @@ export const AdminDashboardPage: React.FC = () => {
     checked: boolean;
     reachable: boolean;
     razorpayConfigured: boolean;
-    phonepeConfigured: boolean;
     serverUrl: string;
   }>({
     checked: false,
     reachable: false,
     razorpayConfigured: false,
-    phonepeConfigured: false,
     serverUrl: instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER,
   });
   const [rzpTransactions, setRzpTransactions] = useState<IfdaServerPaymentRecord[]>([]);
@@ -988,7 +986,6 @@ export const AdminDashboardPage: React.FC = () => {
         checked: true,
         reachable: status.reachable,
         razorpayConfigured: status.razorpayConfigured,
-        phonepeConfigured: status.phonepeConfigured,
         serverUrl: status.serverUrl,
       });
       if (status.reachable && adminRole === 'main-admin' && auth.currentUser) {
@@ -3339,7 +3336,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Dynamic Payment Gateway Card (Razorpay / PhonePe / UPI-only) */}
+              {/* Dynamic Payment Gateway Card (Razorpay / UPI-only) */}
               <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -3365,11 +3362,7 @@ export const AdminDashboardPage: React.FC = () => {
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-200">
                         Manual UPI QR Mode Active
                       </span>
-                    ) : rzpGateway.reachable &&
-                      ((instituteConfig.paymentGatewayProvider === 'phonepe' &&
-                        rzpGateway.phonepeConfigured) ||
-                        (instituteConfig.paymentGatewayProvider !== 'phonepe' &&
-                          rzpGateway.razorpayConfigured)) ? (
+                    ) : rzpGateway.reachable && rzpGateway.razorpayConfigured ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Connected &amp; Ready
@@ -4144,8 +4137,8 @@ export const AdminDashboardPage: React.FC = () => {
                         2. Payment Gateway (Editable Anytime) &amp; UPI Details
                       </h2>
                       <p className="text-[11px] text-[#666]">
-                        Switch between Razorpay, PhonePe, or UPI QR anytime &amp; update Server URL
-                        or Brand Name without rebuilding the app.
+                        Switch between Razorpay (Chrome) or UPI QR anytime &amp; update Server URL
+                        or Business Display Name without rebuilding the app.
                       </p>
                     </div>
                   </div>
@@ -4167,10 +4160,9 @@ export const AdminDashboardPage: React.FC = () => {
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white border border-black/10">
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white border border-black/10">
                       {[
                         { id: 'razorpay' as const, label: 'Razorpay (Chrome)' },
-                        { id: 'phonepe' as const, label: 'PhonePe (Chrome)' },
                         { id: 'upi-only' as const, label: 'UPI QR Only' },
                       ].map((opt) => (
                         <button
@@ -4229,8 +4221,8 @@ export const AdminDashboardPage: React.FC = () => {
                           } else {
                             setGatewayTestResult(
                               `Connected (${res.serverUrl}) · Razorpay: ${
-                                res.razorpayConfigured ? 'Ready ✓' : 'Not set'
-                              } · PhonePe: ${res.phonepeConfigured ? 'Ready ✓' : 'Add Keys on Render'}`
+                                res.razorpayConfigured ? 'Ready ✓' : 'Add Keys on Render'
+                              }`
                             );
                           }
                         }}
@@ -4258,10 +4250,10 @@ export const AdminDashboardPage: React.FC = () => {
                     )}
 
                     <p className="text-[10.5px] text-[#666] leading-relaxed">
-                      Security note: Secret API keys (Razorpay Secret / PhonePe Salt Key) always stay
-                      safely inside Render Environment Variables — never in the app. Jab aap naya
-                      PhonePe ya IFDA Razorpay account bana lein, bas Render Env keys update karein
-                      ya upar naya Server URL daal kar Save kar dein.
+                      Security note: Razorpay Secret API keys always stay safely inside Render
+                      Environment Variables — never in the app. Jab aap naya IFDA Razorpay account
+                      connect karein, bas Render Env keys update karein ya upar naya Server URL
+                      daal kar Save kar dein.
                     </p>
                   </div>
 

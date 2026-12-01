@@ -76,7 +76,7 @@
         "upiId": { "type": "string", "maxLength": 120 },
         "paymentQrUrl": { "type": "string", "maxLength": 600 },
         "paymentNote": { "type": "string", "maxLength": 400 },
-        "paymentGatewayProvider": { "type": "string", "enum": ["razorpay", "phonepe", "upi-only"] },
+        "paymentGatewayProvider": { "type": "string", "enum": ["razorpay", "upi-only"] },
         "paymentServerUrl": { "type": "string", "maxLength": 300 },
         "paymentDisplayName": { "type": "string", "maxLength": 120 },
         "paymentOnlineEnabled": { "type": "boolean" },

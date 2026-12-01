@@ -158,7 +158,7 @@ service cloud.firestore {
         && isOptionalString(data, 'upiId', 120)
         && isOptionalString(data, 'paymentQrUrl', 600)
         && isOptionalString(data, 'paymentNote', 400)
-        && (!('paymentGatewayProvider' in data) || data.paymentGatewayProvider in ['razorpay', 'phonepe', 'upi-only'])
+        && (!('paymentGatewayProvider' in data) || data.paymentGatewayProvider in ['razorpay', 'upi-only'])
         && isOptionalString(data, 'paymentServerUrl', 300)
         && isOptionalString(data, 'paymentDisplayName', 120)
         && isOptionalBool(data, 'paymentOnlineEnabled')

@@ -2,7 +2,7 @@ name: Build Android APK (IFDA Student App)
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
@@ -189,7 +189,7 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               private static final int MEDIA_PERMISSION_REQ = 1042;
-              private static final String EXTERNAL_PAYMENT_PREFIX = "https://jaiambey.shop/ifda-pay";
+              private static final String EXTERNAL_PAYMENT_PATH = "/ifda-pay";
 
               private void launchExternalChrome(String url) {
                   if (url == null || url.isEmpty()) return;
@@ -269,7 +269,7 @@ jobs:
                               String reqUrl = (request != null && request.getUrl() != null)
                                   ? request.getUrl().toString()
                                   : "";
-                              if (reqUrl.startsWith(EXTERNAL_PAYMENT_PREFIX)) {
+                              if ((reqUrl.startsWith("https://") || reqUrl.startsWith("http://")) && reqUrl.contains(EXTERNAL_PAYMENT_PATH)) {
                                   launchExternalChrome(reqUrl);
                                   return true;
                               }
@@ -344,13 +344,37 @@ jobs:
           path: IFDA-Student-App.apk
           retention-days: 30
 
-      - name: Publish Direct APK Download in GitHub Releases
-        if: github.ref == 'refs/heads/main'
+      - name: Upload Payment Server (server.js) Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IFDA-Payment-Server-JS
+          path: server.js
+          retention-days: 30
+
+      - name: Publish Direct APK & server.js Download in GitHub Releases
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: IFDA Student App (Android APK)
+          name: IFDA Student App (Direct APK + server.js Download)
           body: |
-            Download `IFDA-Student-App.apk` below directly on your Android phone and tap to install.
-          files: IFDA-Student-App.apk
+            ## Direct Downloads (1-Tap)
+            - **Android App APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
+            - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
+
+            Tap the APK link on your Android phone to download and install directly.
+          files: |
+            IFDA-Student-App.apk
+            server.js
           make_latest: true
+
+      - name: Print Direct Download Links in Workflow Summary
+        run: |
+          {
+            echo "## IFDA Direct Download Links"
+            echo ""
+            echo "- **Download Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
+            echo "- **Download Payment Server (`server.js`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/server.js"
+            echo ""
+            echo "You can also download both files from the **Artifacts** section at the bottom of this workflow run."
+          } >> "$GITHUB_STEP_SUMMARY"

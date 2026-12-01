@@ -759,11 +759,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentQrUrl: String(raw.paymentQrUrl || ''),
               paymentNote: String(raw.paymentNote || DEFAULT_CONFIG.paymentNote || ''),
               paymentGatewayProvider:
-                raw.paymentGatewayProvider === 'phonepe' ||
-                raw.paymentGatewayProvider === 'upi-only' ||
-                raw.paymentGatewayProvider === 'razorpay'
-                  ? raw.paymentGatewayProvider
-                  : 'razorpay',
+                raw.paymentGatewayProvider === 'upi-only' ? 'upi-only' : 'razorpay',
               paymentServerUrl:
                 sanitizePaymentServerUrl(String(raw.paymentServerUrl || '')) ||
                 DEFAULT_IFDA_PAYMENT_SERVER,
@@ -2711,11 +2707,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         paymentQrUrl: (merged.paymentQrUrl || '').slice(0, 600),
         paymentNote: (merged.paymentNote || '').slice(0, 300),
         paymentGatewayProvider:
-          merged.paymentGatewayProvider === 'phonepe' ||
-          merged.paymentGatewayProvider === 'upi-only' ||
-          merged.paymentGatewayProvider === 'razorpay'
-            ? merged.paymentGatewayProvider
-            : 'razorpay',
+          merged.paymentGatewayProvider === 'upi-only' ? 'upi-only' : 'razorpay',
         paymentServerUrl: (
           sanitizePaymentServerUrl(merged.paymentServerUrl) || DEFAULT_IFDA_PAYMENT_SERVER
         ).slice(0, 300),

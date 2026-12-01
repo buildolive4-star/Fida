@@ -1466,7 +1466,6 @@ app.get("/vibely-pay", (req, res) => {
 // ==========================================================================
 
 const ifdaVerifiedPayments = new Map();
-const ifdaPendingPhonePeOrders = new Map();
 const VALID_IFDA_PAYMENT_TYPES = new Set([
   "ADMISSION",
   "INSTALLMENT",
@@ -1484,117 +1483,6 @@ function storeIfdaVerifiedRecord(record) {
   ifdaVerifiedPayments.set(record.orderRef, record);
 }
 
-function storeIfdaPendingPhonePe(orderRef, meta) {
-  if (ifdaPendingPhonePeOrders.size > 5000) {
-    const oldestKey = ifdaPendingPhonePeOrders.keys().next().value;
-    if (oldestKey) ifdaPendingPhonePeOrders.delete(oldestKey);
-  }
-  ifdaPendingPhonePeOrders.set(orderRef, meta);
-}
-
-function isPhonePeConfigured() {
-  return Boolean(
-    (process.env.PHONEPE_MERCHANT_ID || "").trim() &&
-      (process.env.PHONEPE_SALT_KEY || "").trim()
-  );
-}
-
-function getPhonePeApiBase() {
-  const envMode = String(process.env.PHONEPE_ENV || "PROD").trim().toUpperCase();
-  return envMode === "SANDBOX"
-    ? "https://api-preprod.phonepe.com/apis/pg-sandbox"
-    : "https://api.phonepe.com/apis/hermes";
-}
-
-function getServerPublicBaseUrl(req) {
-  const envUrl = String(process.env.PUBLIC_SERVER_URL || "").trim().replace(/\/+$/, "");
-  if (envUrl && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(envUrl)) {
-    return envUrl;
-  }
-  const rawHost = String(req.get("host") || "").trim();
-  const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : "jaiambey.shop";
-  const proto = req.protocol === "http" && /localhost|127\.0\.0\.1/.test(safeHost) ? "http" : "https";
-  return `${proto}://${safeHost}`;
-}
-
-async function verifyPhonePeOrderWithApi(orderRef) {
-  if (!isPhonePeConfigured() || !orderRef) return null;
-  const merchantId = String(process.env.PHONEPE_MERCHANT_ID || "").trim();
-  const saltKey = String(process.env.PHONEPE_SALT_KEY || "").trim();
-  const saltIndex = String(process.env.PHONEPE_SALT_INDEX || "1").trim() || "1";
-  const safeOrderRef = String(orderRef).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 38);
-  if (!safeOrderRef) return null;
-
-  const statusPath = `/pg/v1/status/${merchantId}/${safeOrderRef}`;
-  const xVerify =
-    crypto
-      .createHash("sha256")
-      .update(statusPath + saltKey)
-      .digest("hex") +
-    "###" +
-    saltIndex;
-
-  const res = await fetch(`${getPhonePeApiBase()}${statusPath}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      "X-VERIFY": xVerify,
-      "X-MERCHANT-ID": merchantId,
-    },
-  });
-
-  if (!res.ok) return null;
-  const payload = await res.json().catch(() => null);
-  const code = String((payload && payload.code) || "").toUpperCase();
-  const state = String((payload && payload.data && payload.data.state) || "").toUpperCase();
-  if (code !== "PAYMENT_SUCCESS" && state !== "COMPLETED") {
-    return null;
-  }
-
-  const pending = ifdaPendingPhonePeOrders.get(safeOrderRef) || {};
-  const paidAmountPaise = Number(payload && payload.data && payload.data.amount) || 0;
-  const paidAmountInr = Math.round(paidAmountPaise / 100);
-  if (pending.amount && paidAmountInr > 0 && Math.abs(paidAmountInr - pending.amount) > 1) {
-    return null;
-  }
-
-  const transactionId = String(
-    (payload && payload.data && payload.data.transactionId) || `PPE_${safeOrderRef}`
-  );
-  const instrumentType = String(
-    (payload &&
-      payload.data &&
-      payload.data.paymentInstrument &&
-      payload.data.paymentInstrument.type) ||
-      "PHONEPE"
-  ).toUpperCase();
-
-  const record = {
-    verified: true,
-    app: "IFDA",
-    orderRef: safeOrderRef,
-    orderId: safeOrderRef,
-    paymentId: transactionId,
-    amount: paidAmountInr || Number(pending.amount) || 0,
-    currency: "INR",
-    paymentType: String(pending.paymentType || "FEE"),
-    itemId: String(pending.itemId || ""),
-    courseId: String(pending.courseId || ""),
-    installmentNumber: Number(pending.installmentNumber || 0),
-    itemTitle: String(pending.itemTitle || "IFDA Institute Fee"),
-    studentName: String(pending.studentName || "IFDA Student"),
-    studentEmail: String(pending.studentEmail || ""),
-    studentPhone: String(pending.studentPhone || ""),
-    userId: String(pending.userId || ""),
-    status: "CAPTURED",
-    method: `PHONEPE_${instrumentType}`,
-    verifiedAt: Date.now(),
-  };
-
-  storeIfdaVerifiedRecord(record);
-  return record;
-}
-
 // 1. Health Check
 function ifdaHealthHandler(req, res) {
   res.json({
@@ -1604,7 +1492,6 @@ function ifdaHealthHandler(req, res) {
     razorpayConfigured: Boolean(
       process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
     ),
-    phonepeConfigured: isPhonePeConfigured(),
   });
 }
 
@@ -1672,209 +1559,6 @@ async function ifdaCreateOrderHandler(req, res) {
     console.error("IFDA Order Error:", error);
     res.status(500).json({ error: "Failed to create IFDA payment order" });
   }
-}
-
-// 2B. Create IFDA PhonePe Standard Checkout Session (uses Render env PHONEPE_MERCHANT_ID & PHONEPE_SALT_KEY)
-async function ifdaPhonePeCreateOrderHandler(req, res) {
-  try {
-    if (!isPhonePeConfigured()) {
-      return res.status(503).json({
-        error:
-          "PhonePe keys not configured on server yet (set PHONEPE_MERCHANT_ID, PHONEPE_SALT_KEY, PHONEPE_SALT_INDEX in Render Environment).",
-      });
-    }
-
-    const body = req.body || {};
-    const rawAmount = Number(body.amount);
-    if (!Number.isFinite(rawAmount) || rawAmount < 1 || rawAmount > 500000) {
-      return res.status(400).json({ error: "Invalid IFDA payment amount (₹1 – ₹5,00,000)" });
-    }
-
-    const rawType = String(body.paymentType || "FEE").trim().toUpperCase();
-    const paymentType = VALID_IFDA_PAYMENT_TYPES.has(rawType) ? rawType : "FEE";
-    const orderRef =
-      String(body.orderRef || "IFDA_" + Date.now())
-        .replace(/[^a-zA-Z0-9_-]/g, "")
-        .slice(0, 36) || "IFDA_" + Date.now();
-    const itemId = String(body.itemId || "").slice(0, 80);
-    const courseId = String(body.courseId || "").slice(0, 80);
-    const installmentNumber = Math.max(
-      0,
-      Math.min(24, Math.round(Number(body.installmentNumber) || 0))
-    );
-    const itemTitle = String(body.itemTitle || "IFDA Institute Fee").slice(0, 100);
-    const studentName = String(body.studentName || "IFDA Student").slice(0, 80);
-    const studentEmail = String(body.studentEmail || "").slice(0, 100);
-    const studentPhone = String(body.studentPhone || "").replace(/[^0-9]/g, "").slice(-10);
-    const userId = String(body.userId || "IFDA_USER").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36) || "IFDA_USER";
-    const returnUrl = sanitizeIfdaReturnUrl(body.returnUrl);
-
-    const merchantId = String(process.env.PHONEPE_MERCHANT_ID || "").trim();
-    const saltKey = String(process.env.PHONEPE_SALT_KEY || "").trim();
-    const saltIndex = String(process.env.PHONEPE_SALT_INDEX || "1").trim() || "1";
-    const serverBase = getServerPublicBaseUrl(req);
-
-    storeIfdaPendingPhonePe(orderRef, {
-      orderRef,
-      amount: Math.round(rawAmount),
-      paymentType,
-      itemId,
-      courseId,
-      installmentNumber,
-      itemTitle,
-      studentName,
-      studentEmail,
-      studentPhone,
-      userId,
-      returnUrl,
-      createdAt: Date.now(),
-    });
-
-    const phonePePayload = {
-      merchantId,
-      merchantTransactionId: orderRef,
-      merchantUserId: userId,
-      amount: Math.round(rawAmount * 100),
-      redirectUrl: `${serverBase}/ifda/phonepe/return/${encodeURIComponent(orderRef)}`,
-      redirectMode: "REDIRECT",
-      callbackUrl: `${serverBase}/ifda/phonepe/callback`,
-      mobileNumber: studentPhone.length === 10 ? studentPhone : undefined,
-      paymentInstrument: {
-        type: "PAY_PAGE",
-      },
-    };
-
-    const base64Payload = Buffer.from(JSON.stringify(phonePePayload)).toString("base64");
-    const xVerify =
-      crypto
-        .createHash("sha256")
-        .update(base64Payload + "/pg/v1/pay" + saltKey)
-        .digest("hex") +
-      "###" +
-      saltIndex;
-
-    const ppeRes = await fetch(`${getPhonePeApiBase()}/pg/v1/pay`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-VERIFY": xVerify,
-      },
-      body: JSON.stringify({ request: base64Payload }),
-    });
-
-    const ppeData = await ppeRes.json().catch(() => ({}));
-    const redirectUrl =
-      ppeData &&
-      ppeData.data &&
-      ppeData.data.instrumentResponse &&
-      ppeData.data.instrumentResponse.redirectInfo &&
-      ppeData.data.instrumentResponse.redirectInfo.url;
-
-    if (!ppeRes.ok || !ppeData.success || !redirectUrl) {
-      return res.status(502).json({
-        error: ppeData.message || "PhonePe gateway could not start checkout. Check PhonePe Merchant ID & Salt Key.",
-      });
-    }
-
-    res.json({
-      ok: true,
-      orderRef,
-      redirectUrl,
-    });
-  } catch (error) {
-    console.error("IFDA PhonePe Create Order Error:", error);
-    res.status(500).json({ error: "Failed to initiate PhonePe payment" });
-  }
-}
-
-// 2C. PhonePe Server-to-Server Callback (Checksum Verified)
-async function ifdaPhonePeCallbackHandler(req, res) {
-  try {
-    if (!isPhonePeConfigured()) {
-      return res.status(503).json({ ok: false });
-    }
-    const base64Response = String((req.body && req.body.response) || "");
-    const headerVerify = String(req.headers["x-verify"] || "");
-    if (!base64Response || !headerVerify) {
-      return res.status(400).json({ ok: false });
-    }
-
-    const saltKey = String(process.env.PHONEPE_SALT_KEY || "").trim();
-    const saltIndex = String(process.env.PHONEPE_SALT_INDEX || "1").trim() || "1";
-    const expected =
-      crypto
-        .createHash("sha256")
-        .update(base64Response + saltKey)
-        .digest("hex") +
-      "###" +
-      saltIndex;
-
-    if (!safeEqualStrings(expected, headerVerify)) {
-      return res.status(400).json({ ok: false, error: "Invalid PhonePe checksum" });
-    }
-
-    const decoded = JSON.parse(Buffer.from(base64Response, "base64").toString("utf8"));
-    const orderRef = String(
-      (decoded && decoded.data && decoded.data.merchantTransactionId) || ""
-    ).replace(/[^a-zA-Z0-9_-]/g, "");
-
-    if (orderRef) {
-      await verifyPhonePeOrderWithApi(orderRef).catch(() => null);
-    }
-    return res.json({ ok: true });
-  } catch (error) {
-    console.error("IFDA PhonePe Callback Error:", error);
-    return res.status(500).json({ ok: false });
-  }
-}
-
-// 2D. PhonePe Browser Return Handler (Always verifies via PhonePe Status API before redirecting back)
-async function ifdaPhonePeReturnHandler(req, res) {
-  const orderRef = String(req.params.orderRef || "")
-    .replace(/[^a-zA-Z0-9_-]/g, "")
-    .slice(0, 38);
-  const pending = ifdaPendingPhonePeOrders.get(orderRef) || {};
-  let verifiedRecord = ifdaVerifiedPayments.get(orderRef) || null;
-  if (!verifiedRecord && orderRef) {
-    verifiedRecord = await verifyPhonePeOrderWithApi(orderRef).catch(() => null);
-  }
-
-  const isSuccess = Boolean(verifiedRecord && verifiedRecord.verified);
-  const targetUrl =
-    pending.returnUrl ||
-    `ifda://payment-result?status=${isSuccess ? "success" : "pending"}&orderRef=${encodeURIComponent(orderRef)}${
-      isSuccess
-        ? `&paymentId=${encodeURIComponent(verifiedRecord.paymentId)}&amount=${encodeURIComponent(verifiedRecord.amount)}`
-        : ""
-    }`;
-
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IFDA · Payment Status</title>
-  <style>
-    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#140910; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:20px; }
-    .card { width:100%; max-width:420px; background:#fff; border-radius:22px; padding:26px; text-align:center; border:1.5px solid #d4a017; }
-    h2 { margin:8px 0; color:${isSuccess ? "#15803d" : "#a50050"}; }
-    p { font-size:13px; color:#555; }
-    a { display:inline-block; margin-top:16px; width:100%; padding:13px 16px; border-radius:12px; background:#a50050; color:#fff; font-weight:800; text-decoration:none; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h2>${isSuccess ? "Payment Verified ✓" : "Checking Payment Status"}</h2>
-    <p>${
-      isSuccess
-        ? `Reference: ${escapeHtml(orderRef)}<br/>Transaction ID: ${escapeHtml(verifiedRecord.paymentId)}`
-        : `Return to the IFDA app and tap "I Paid — Verify Now" for reference ${escapeHtml(orderRef)}.`
-    }</p>
-    <a href="${escapeHtml(targetUrl)}">Return to IFDA App</a>
-  </div>
-</body>
-</html>`);
 }
 
 // 3. Verify IFDA Razorpay Payment Signature (HMAC-SHA256 + Order Isolation Check)
@@ -1956,22 +1640,12 @@ async function ifdaVerifyPaymentHandler(req, res) {
   }
 }
 
-// 4. Polling Status Check (for APK / Chrome return — supports both Razorpay & PhonePe)
+// 4. Polling Status Check (for APK / Chrome return)
 async function ifdaPaymentStatusHandler(req, res) {
   const orderRef = String(req.params.orderRef || "").slice(0, 60);
   const record = ifdaVerifiedPayments.get(orderRef);
   if (record && record.verified) {
     return res.json(record);
-  }
-  if (orderRef && ifdaPendingPhonePeOrders.has(orderRef) && isPhonePeConfigured()) {
-    try {
-      const phonePeVerified = await verifyPhonePeOrderWithApi(orderRef);
-      if (phonePeVerified && phonePeVerified.verified) {
-        return res.json(phonePeVerified);
-      }
-    } catch (_) {
-      // continue to fallback checks
-    }
   }
   if (orderRef && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
     try {
@@ -2167,11 +1841,11 @@ async function ifdaAdminTransactionsHandler(req, res) {
   }
 }
 
-// 7. Hosted Chrome Checkout Page for IFDA Mobile APK / External Payments (Razorpay & PhonePe)
+// 7. Hosted Chrome Checkout Page for IFDA Mobile APK / External Payments
 app.get("/ifda-pay", (req, res) => {
   const orderRef = String(req.query.orderRef || "IFDA_" + Date.now())
     .replace(/[^a-zA-Z0-9_-]/g, "")
-    .slice(0, 36);
+    .slice(0, 40);
   const amount = Math.max(1, Math.round(Number(req.query.amount) || 0));
   const rawType = String(req.query.paymentType || "FEE").trim().toUpperCase();
   const paymentType = VALID_IFDA_PAYMENT_TYPES.has(rawType) ? rawType : "FEE";
@@ -2184,8 +1858,6 @@ app.get("/ifda-pay", (req, res) => {
   const studentPhone = String(req.query.studentPhone || "").slice(0, 20);
   const userId = String(req.query.userId || "").slice(0, 80);
   const returnUrl = sanitizeIfdaReturnUrl(req.query.returnUrl);
-  const rawGateway = String(req.query.gateway || "razorpay").trim().toLowerCase();
-  const gateway = rawGateway === "phonepe" ? "phonepe" : "razorpay";
   const brandName =
     String(req.query.brandName || "").trim().slice(0, 80) ||
     "IFDA – Institute of Fashion Design & Art";
@@ -2207,11 +1879,8 @@ app.get("/ifda-pay", (req, res) => {
     studentPhone,
     userId,
     returnUrl,
-    gateway,
     brandName,
   });
-
-  const gatewayTitle = gateway === "phonepe" ? "Verified PhonePe Checkout" : "Verified Razorpay Checkout";
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(`<!DOCTYPE html>
@@ -2220,7 +1889,7 @@ app.get("/ifda-pay", (req, res) => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(brandName)} · Secure Checkout</title>
-  ${gateway === "razorpay" ? '<script src="https://checkout.razorpay.com/v1/checkout.js"></script>' : ""}
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
@@ -2276,7 +1945,7 @@ app.get("/ifda-pay", (req, res) => {
   <div class="card">
     <span class="badge">${escapeHtml(brandName)}</span>
     <h1>Complete Your Payment</h1>
-    <p class="sub">${escapeHtml(gatewayTitle)}</p>
+    <p class="sub">Verified Razorpay Checkout</p>
 
     <div class="details">
       <div class="row"><span class="label">Category</span><span class="val">${escapeHtml(paymentType)}</span></div>
@@ -2292,7 +1961,7 @@ app.get("/ifda-pay", (req, res) => {
 
     <button id="payBtn" class="btn" onclick="startIfdaPayment()">Pay &#8377;${amount.toLocaleString("en-IN")} Securely</button>
     <a id="returnBtn" class="btn btn-return hidden" href="#">Return to IFDA Student App</a>
-    <div id="status">100% Encrypted Checkout · UPI / GPay / PhonePe / Cards</div>
+    <div id="status">100% Encrypted Checkout · UPI / GPay / Cards / Netbanking</div>
   </div>
 
   <script>
@@ -2309,23 +1978,6 @@ app.get("/ifda-pay", (req, res) => {
     async function startIfdaPayment() {
       try {
         payBtn.disabled = true;
-
-        if (DATA.gateway === "phonepe") {
-          setStatus("Connecting to PhonePe Secure Checkout...", "");
-          const ppeRes = await fetch("/ifda/phonepe/create-order", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(DATA),
-          });
-          const ppeData = await ppeRes.json();
-          if (!ppeRes.ok || !ppeData.redirectUrl) {
-            throw new Error(ppeData.error || "PhonePe checkout could not start");
-          }
-          setStatus("Redirecting to PhonePe...", "ok");
-          window.location.href = ppeData.redirectUrl;
-          return;
-        }
-
         setStatus("Creating secure Razorpay order...", "");
 
         const orderRes = await fetch("/ifda/create-order", {
@@ -2419,12 +2071,6 @@ app.get("/ifda/health", ifdaHealthHandler);
 app.get("/api/ifda/health", ifdaHealthHandler);
 app.post("/ifda/create-order", ifdaCreateOrderHandler);
 app.post("/api/ifda/create-order", ifdaCreateOrderHandler);
-app.post("/ifda/phonepe/create-order", ifdaPhonePeCreateOrderHandler);
-app.post("/api/ifda/phonepe/create-order", ifdaPhonePeCreateOrderHandler);
-app.post("/ifda/phonepe/callback", ifdaPhonePeCallbackHandler);
-app.post("/api/ifda/phonepe/callback", ifdaPhonePeCallbackHandler);
-app.get("/ifda/phonepe/return/:orderRef", ifdaPhonePeReturnHandler);
-app.get("/api/ifda/phonepe/return/:orderRef", ifdaPhonePeReturnHandler);
 app.post("/ifda/verify-payment", ifdaVerifyPaymentHandler);
 app.post("/api/ifda/verify-payment", ifdaVerifyPaymentHandler);
 app.get("/ifda/payment-status/:orderRef", ifdaPaymentStatusHandler);

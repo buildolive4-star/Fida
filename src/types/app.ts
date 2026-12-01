@@ -371,7 +371,7 @@ export interface AdminSessionInfo {
   permissions: CoAdminPermission[];
 }
 
-export type PaymentGatewayProvider = 'razorpay' | 'phonepe' | 'upi-only';
+export type PaymentGatewayProvider = 'razorpay' | 'upi-only';
 
 export interface InstituteConfig {
   id: string;
