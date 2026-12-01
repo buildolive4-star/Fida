@@ -30,7 +30,7 @@ export const ChromePaymentModal: React.FC = () => {
         <div className="px-5 py-4 bg-gradient-to-r from-[#181818] to-[#2B071B] text-white flex items-center justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#D4A017]">
-              Chrome Browser Checkout
+              {pending.displayName} · {pending.gatewayLabel}
             </p>
             <h3 className="text-sm font-bold leading-snug mt-0.5">
               Complete Payment in Chrome

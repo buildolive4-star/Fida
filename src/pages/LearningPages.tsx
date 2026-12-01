@@ -31,7 +31,7 @@ import {
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
   uploadToCloudinary,
 } from '../utils/cloudinary';
-import { openIfdaRazorpayCheckout } from '../utils/paymentApi';
+import { getGatewayProviderLabel, openIfdaRazorpayCheckout } from '../utils/paymentApi';
 import { LiveClassItem } from '../types/app';
 
 /* ============================================================
@@ -459,6 +459,18 @@ export const LessonVideoPlayerPage: React.FC = () => {
         posterUrl={course.image}
         watermarkText={watermark}
         emptyHint="Admin can upload a direct video lecture (MP4/MOV) or attach a Zoom link for this lesson."
+        hasPrev={Boolean(prevLesson)}
+        hasNext={Boolean(nextLesson)}
+        onPrev={
+          prevLesson
+            ? () => navigate('lesson-player', { courseId: course.id, lessonId: prevLesson.id })
+            : undefined
+        }
+        onNext={
+          nextLesson
+            ? () => navigate('lesson-player', { courseId: course.id, lessonId: nextLesson.id })
+            : undefined
+        }
         onEnded={() => {
           if (!isCompleted && course) {
             void toggleLessonComplete(course.id, lesson.id);
@@ -568,6 +580,7 @@ export const LessonVideoPlayerPage: React.FC = () => {
 ============================================================ */
 export const LiveClassesPage: React.FC = () => {
   const {
+    route,
     liveClasses,
     payments,
     instituteConfig,
@@ -582,7 +595,16 @@ export const LiveClassesPage: React.FC = () => {
     navigate,
     showToast,
   } = useApp();
-  const [tab, setTab] = useState<'upcoming' | 'live' | 'recorded'>('live');
+  const [tab, setTab] = useState<'upcoming' | 'live' | 'recorded'>(() => {
+    const requested = route.params?.tab;
+    if (requested === 'recorded' || requested === 'upcoming' || requested === 'live') {
+      return requested;
+    }
+    const hasLive = liveClasses.some((c) => c.status === 'live');
+    if (hasLive) return 'live';
+    const hasRecorded = liveClasses.some((c) => c.status === 'recorded');
+    return hasRecorded ? 'recorded' : 'live';
+  });
   const [joinedWebRtcClassId, setJoinedWebRtcClassId] = useState<string | null>(null);
   const [watchingRecordingId, setWatchingRecordingId] = useState<string | null>(null);
   const [payingClass, setPayingClass] = useState<LiveClassItem | null>(null);
@@ -591,10 +613,25 @@ export const LiveClassesPage: React.FC = () => {
   const [proofUrl, setProofUrl] = useState('');
   const [uploadingProof, setUploadingProof] = useState(false);
   const [submittingPay, setSubmittingPay] = useState(false);
-  const [payingOnline, setPayingOnline] = useState(false);
+  const [payingOnlineClassId, setPayingOnlineClassId] = useState<string | null>(null);
+
+  const isClassUnlocked = (cls: LiveClassItem): boolean => {
+    const isPaidClass = Boolean(cls.isPaid && (cls.price || 0) > 0);
+    if (!isPaidClass || adminRole !== 'none') return true;
+    const paidRecord = payments.find((p) => p.courseId === cls.id && p.status === 'Paid');
+    const pendingRecord = payments.find((p) => p.courseId === cls.id && p.status === 'Pending');
+    const serverPaid =
+      isServerPaymentVerified(cls.id) ||
+      (pendingRecord?.utrNumber ? isServerPaymentVerified(pendingRecord.utrNumber) : false);
+    return Boolean(paidRecord) || serverPaid;
+  };
 
   const joinedWebRtcClass = liveClasses.find((c) => c.id === joinedWebRtcClassId);
   const watchingRecording = liveClasses.find((c) => c.id === watchingRecordingId);
+  const recordedClasses = liveClasses.filter((c) => c.status === 'recorded');
+  const liveCount = liveClasses.filter((c) => c.status === 'live').length;
+  const upcomingCount = liveClasses.filter((c) => c.status === 'upcoming').length;
+  const recordedCount = recordedClasses.length;
   const filtered = liveClasses.filter((c) => c.status === tab);
 
   const handleJoinWebRtc = (classId: string) => {
@@ -617,6 +654,55 @@ export const LiveClassesPage: React.FC = () => {
     setProofUrl(existingPending?.paymentScreenshotUrl || '');
     setPayMethod(existingPending?.method || 'UPI / QR Transfer');
     setPayingClass(cls);
+  };
+
+  const handleDirectChromePay = async (cls: LiveClassItem, autoWatch = true) => {
+    if (!firebaseUser) {
+      showToast('Please sign in first to pay and unlock this class.');
+      navigate('login');
+      return;
+    }
+    const amount = Math.max(1, Math.round(Number(cls.price) || 0));
+    setPayingClass(null);
+    setPayingOnlineClassId(cls.id);
+    try {
+      const verified = await openIfdaRazorpayCheckout({
+        amount,
+        paymentType: 'LIVE_CLASS',
+        itemId: cls.id,
+        courseId: cls.id,
+        itemTitle: cls.title,
+        studentName: profile.name || firebaseUser.displayName || 'Student',
+        studentEmail: profile.email || firebaseUser.email || '',
+        studentPhone: profile.phone || '',
+        userId: firebaseUser.uid,
+      });
+      registerVerifiedServerPayment(verified);
+      await submitLiveClassPayment(
+        cls,
+        `Razorpay Online (${verified.method})`,
+        verified.paymentId,
+        '',
+        { silentSuccessToast: true, serverPaymentVerified: true }
+      ).catch(() => false);
+      setUtrInput('');
+      setProofUrl('');
+      showToast(
+        cls.status === 'recorded'
+          ? 'Payment verified! Recorded video unlocked.'
+          : 'Payment verified! Class unlocked immediately.'
+      );
+      if (autoWatch && cls.status === 'recorded') {
+        setWatchingRecordingId(cls.id);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Online payment failed.';
+      if (msg !== 'Payment cancelled.') {
+        showToast(msg);
+      }
+    } finally {
+      setPayingOnlineClassId(null);
+    }
   };
 
   const handleUploadProof = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -644,12 +730,17 @@ export const LiveClassesPage: React.FC = () => {
     e.preventDefault();
     if (!payingClass) return;
     setSubmittingPay(true);
-    const ok = await submitLiveClassPayment(payingClass, payMethod, utrInput, proofUrl);
-    setSubmittingPay(false);
-    if (ok) {
-      setPayingClass(null);
-      setUtrInput('');
-      setProofUrl('');
+    try {
+      const ok = await submitLiveClassPayment(payingClass, payMethod, utrInput, proofUrl);
+      if (ok) {
+        setPayingClass(null);
+        setUtrInput('');
+        setProofUrl('');
+      }
+    } catch {
+      showToast('Could not submit UTR. Please check your UTR and retry.');
+    } finally {
+      setSubmittingPay(false);
     }
   };
 
@@ -669,6 +760,20 @@ export const LiveClassesPage: React.FC = () => {
 
   if (watchingRecording) {
     const watermark = profile?.studentId ? `${profile.studentId} · ${profile.name}` : profile?.name;
+    const recIdx = recordedClasses.findIndex((c) => c.id === watchingRecording.id);
+    const prevRec = recIdx > 0 ? recordedClasses[recIdx - 1] : undefined;
+    const nextRec =
+      recIdx >= 0 && recIdx < recordedClasses.length - 1 ? recordedClasses[recIdx + 1] : undefined;
+
+    const openOtherRecording = (target: LiveClassItem) => {
+      if (isClassUnlocked(target)) {
+        setWatchingRecordingId(target.id);
+      } else {
+        setWatchingRecordingId(null);
+        void handleDirectChromePay(target, true);
+      }
+    };
+
     return (
       <div className="min-h-full bg-[#FAF7F9] pb-10">
         <SubPageHeader
@@ -683,6 +788,10 @@ export const LiveClassesPage: React.FC = () => {
           posterUrl={watchingRecording.thumbnail}
           watermarkText={watermark}
           emptyHint="Recording video has not been uploaded yet. Admin can upload MP4/MOV video directly in Admin Panel → Live & Recorded."
+          hasPrev={Boolean(prevRec)}
+          hasNext={Boolean(nextRec)}
+          onPrev={prevRec ? () => openOtherRecording(prevRec) : undefined}
+          onNext={nextRec ? () => openOtherRecording(nextRec) : undefined}
         />
 
         <div className="px-4 py-5 space-y-4">
@@ -695,21 +804,82 @@ export const LiveClassesPage: React.FC = () => {
               {watchingRecording.topicSummary}
             </p>
           </div>
+
+          {recordedClasses.length > 1 && (
+            <div className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#A50050]">
+                More Recorded Lectures ({recordedClasses.length})
+              </p>
+              <div className="space-y-2">
+                {recordedClasses.map((item) => {
+                  const isCurrent = item.id === watchingRecording.id;
+                  const unlocked = isClassUnlocked(item);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => openOtherRecording(item)}
+                      className={`w-full p-2.5 rounded-xl border text-left flex items-center gap-3 transition ${
+                        isCurrent
+                          ? 'bg-[#FFF5FA] border-[#A50050]/40'
+                          : 'bg-[#FAF7F9] border-black/[0.06] hover:border-[#A50050]/25'
+                      }`}
+                    >
+                      <div className="w-16 h-11 rounded-lg overflow-hidden bg-black shrink-0 relative">
+                        <SafeImage
+                          src={item.thumbnail}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                        {!unlocked && (
+                          <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                            <Lock className="w-3.5 h-3.5 text-[#D4A017]" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#181818] truncate">{item.title}</p>
+                        <p className="text-[11px] text-[#666] truncate">
+                          {item.faculty} · {item.duration}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 ${
+                          isCurrent
+                            ? 'bg-[#A50050] text-white'
+                            : unlocked
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-[#D4A017]/20 text-[#8A6500]'
+                        }`}
+                      >
+                        {isCurrent ? 'Playing' : unlocked ? 'Play' : `₹${item.price || 0}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
+  const onlineGatewayActive =
+    instituteConfig.paymentOnlineEnabled !== false &&
+    instituteConfig.paymentGatewayProvider !== 'upi-only';
+  const gatewayLabel = getGatewayProviderLabel(instituteConfig.paymentGatewayProvider);
+
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
-      <SubPageHeader title="Live Classes" />
+      <SubPageHeader title="Live & Recorded Classes" />
 
       <div className="bg-white px-4 py-3 border-b border-black/[0.06]">
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F4EEF1]">
           {[
-            { id: 'live' as const, label: 'Live Now' },
-            { id: 'upcoming' as const, label: 'Upcoming' },
-            { id: 'recorded' as const, label: 'Recorded' },
+            { id: 'live' as const, label: `Live Now (${liveCount})` },
+            { id: 'upcoming' as const, label: `Upcoming (${upcomingCount})` },
+            { id: 'recorded' as const, label: `Recorded (${recordedCount})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -823,29 +993,38 @@ export const LiveClassesPage: React.FC = () => {
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {!isUnlocked ? (
-                      pendingRecord ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-                            Payment Pending Verification
-                          </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onlineGatewayActive && (
                           <button
                             type="button"
-                            onClick={() => openPayModal(cls)}
-                            className="px-3.5 py-2 rounded-xl border border-[#A50050]/30 text-[#A50050] text-xs font-semibold hover:bg-[#F9E4EF]/60"
+                            disabled={payingOnlineClassId === cls.id}
+                            onClick={() => void handleDirectChromePay(cls, cls.status === 'recorded')}
+                            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] hover:opacity-95 disabled:opacity-60 text-white text-xs font-bold shadow-sm flex items-center gap-1.5"
                           >
-                            Update UTR
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>
+                              {payingOnlineClassId === cls.id
+                                ? 'Waiting for Chrome...'
+                                : `Pay ₹${(cls.price || 0).toLocaleString('en-IN')} in Chrome`}
+                            </span>
                           </button>
-                        </div>
-                      ) : (
+                        )}
                         <button
                           type="button"
                           onClick={() => openPayModal(cls)}
-                          className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5"
+                          className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                            onlineGatewayActive
+                              ? 'border border-[#A50050]/30 bg-white text-[#A50050] hover:bg-[#F9E4EF]/60'
+                              : 'bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white shadow-sm'
+                          }`}
                         >
-                          <Lock className="w-3.5 h-3.5" />
-                          Unlock &amp; Pay ₹{(cls.price || 0).toLocaleString('en-IN')}
+                          {pendingRecord
+                            ? 'UTR Pending · Edit'
+                            : onlineGatewayActive
+                            ? 'UPI QR / UTR'
+                            : `Pay ₹${(cls.price || 0).toLocaleString('en-IN')} via UPI QR`}
                         </button>
-                      )
+                      </div>
                     ) : (
                       <>
                         {cls.status === 'live' && supportsWebRtc && (
@@ -938,57 +1117,31 @@ export const LiveClassesPage: React.FC = () => {
                 </span>
               </div>
 
-              <button
-                type="button"
-                disabled={payingOnline || submittingPay}
-                onClick={async () => {
-                  if (!payingClass) return;
-                  setPayingOnline(true);
-                  try {
-                    const verified = await openIfdaRazorpayCheckout({
-                      amount: Math.max(1, Number(payingClass.price) || 0),
-                      paymentType: 'LIVE_CLASS',
-                      itemId: payingClass.id,
-                      courseId: payingClass.id,
-                      itemTitle: payingClass.title,
-                      studentName: profile.name || firebaseUser?.displayName || 'Student',
-                      studentEmail: profile.email || firebaseUser?.email || '',
-                      studentPhone: profile.phone || '',
-                      userId: firebaseUser?.uid || '',
-                    });
-                    registerVerifiedServerPayment(verified);
-                    await submitLiveClassPayment(
-                      payingClass,
-                      `Razorpay Online (${verified.method})`,
-                      verified.paymentId,
-                      ''
-                    );
-                    setPayingClass(null);
-                    setUtrInput('');
-                    setProofUrl('');
-                    showToast('Payment verified! Class unlocked immediately.');
-                  } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'Online payment failed.';
-                    if (msg !== 'Payment cancelled.') {
-                      showToast(msg);
-                    }
-                  } finally {
-                    setPayingOnline(false);
-                  }
-                }}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>
-                  {payingOnline
-                    ? 'Waiting for Chrome Payment...'
-                    : `Pay ₹${(payingClass.price || 0).toLocaleString('en-IN')} in Chrome (Razorpay / UPI)`}
-                </span>
-              </button>
+              {onlineGatewayActive && (
+                <>
+                  <button
+                    type="button"
+                    disabled={Boolean(payingOnlineClassId) || submittingPay}
+                    onClick={() => {
+                      if (payingClass) {
+                        void handleDirectChromePay(payingClass, payingClass.status === 'recorded');
+                      }
+                    }}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-[#A50050] to-[#7C003C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>
+                      {payingOnlineClassId === payingClass.id
+                        ? 'Waiting for Chrome Payment...'
+                        : `Pay ₹${(payingClass.price || 0).toLocaleString('en-IN')} in Chrome (${gatewayLabel})`}
+                    </span>
+                  </button>
 
-              <p className="text-[11px] text-center text-[#666] font-semibold">
-                — OR pay manually via UPI QR &amp; submit UTR —
-              </p>
+                  <p className="text-[11px] text-center text-[#666] font-semibold">
+                    — OR pay manually via UPI QR &amp; submit UTR —
+                  </p>
+                </>
+              )}
 
               {(instituteConfig.upiId || instituteConfig.paymentQrUrl) ? (
                 <div className="p-4 rounded-xl bg-white border border-black/10 space-y-3 text-center">

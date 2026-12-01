@@ -371,6 +371,8 @@ export interface AdminSessionInfo {
   permissions: CoAdminPermission[];
 }
 
+export type PaymentGatewayProvider = 'razorpay' | 'phonepe' | 'upi-only';
+
 export interface InstituteConfig {
   id: string;
   cloudinaryCloudName: string;
@@ -384,6 +386,10 @@ export interface InstituteConfig {
   upiId: string;
   paymentQrUrl: string;
   paymentNote: string;
+  paymentGatewayProvider?: PaymentGatewayProvider;
+  paymentServerUrl?: string;
+  paymentDisplayName?: string;
+  paymentOnlineEnabled?: boolean;
   heroSlides: HeroSlide[];
   isPublic: boolean;
 }

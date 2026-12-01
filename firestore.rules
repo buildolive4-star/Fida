@@ -142,8 +142,9 @@ service cloud.firestore {
           'id', 'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'institutePhone', 'instituteWhatsApp', 'instituteEmail',
           'supportHours', 'instituteAddress', 'directorName',
-          'upiId', 'paymentQrUrl', 'paymentNote', 'heroSlides',
-          'isPublic', 'updatedAt'
+          'upiId', 'paymentQrUrl', 'paymentNote',
+          'paymentGatewayProvider', 'paymentServerUrl', 'paymentDisplayName', 'paymentOnlineEnabled',
+          'heroSlides', 'isPublic', 'updatedAt'
         ])
         && data.id == configId
         && isOptionalString(data, 'cloudinaryCloudName', 120)
@@ -157,6 +158,10 @@ service cloud.firestore {
         && isOptionalString(data, 'upiId', 120)
         && isOptionalString(data, 'paymentQrUrl', 600)
         && isOptionalString(data, 'paymentNote', 400)
+        && (!('paymentGatewayProvider' in data) || data.paymentGatewayProvider in ['razorpay', 'phonepe', 'upi-only'])
+        && isOptionalString(data, 'paymentServerUrl', 300)
+        && isOptionalString(data, 'paymentDisplayName', 120)
+        && isOptionalBool(data, 'paymentOnlineEnabled')
         && (!('heroSlides' in data) || isBoundedList(data.heroSlides, 10))
         && data.isPublic is bool
         && data.updatedAt is timestamp;

@@ -11,6 +11,8 @@ import {
   CreditCard,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Film,
   GraduationCap,
@@ -48,6 +50,7 @@ import {
   LiveClassItem,
   NotificationItem,
   OnlineTestItem,
+  PaymentGatewayProvider,
   ScreenId,
   ShopOrder,
   ShopProduct,
@@ -65,8 +68,12 @@ import {
 } from '../utils/cloudinary';
 import {
   checkIfdaPaymentGateway,
+  DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+  DEFAULT_IFDA_PAYMENT_SERVER,
   fetchIfdaAdminTransactions,
+  getGatewayProviderLabel,
   IfdaServerPaymentRecord,
+  sanitizePaymentServerUrl,
 } from '../utils/paymentApi';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
 import { WebRTCLiveRoom } from '../components/WebRTCLiveRoom';
@@ -87,9 +94,11 @@ export const AdminGatePage: React.FC = () => {
 
   const [mode, setMode] = useState<'main' | 'co'>('main');
   const [mainPass, setMainPass] = useState('');
+  const [showMainPass, setShowMainPass] = useState(false);
   const [mainFirstTime, setMainFirstTime] = useState(false);
   const [coName, setCoName] = useState('');
   const [coPass, setCoPass] = useState('');
+  const [showCoPass, setShowCoPass] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -281,14 +290,23 @@ export const AdminGatePage: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showMainPass ? 'text' : 'password'}
                   value={mainPass}
                   onChange={(e) => setMainPass(e.target.value)}
                   placeholder="Min 6 characters"
                   required
                   minLength={6}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                  autoComplete={mainFirstTime ? 'new-password' : 'current-password'}
+                  className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowMainPass(!showMainPass)}
+                  aria-label="Toggle Main Admin password visibility"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] p-1"
+                >
+                  {showMainPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -326,15 +344,18 @@ export const AdminGatePage: React.FC = () => {
               </button>
             </div>
 
-            <div className="pt-3 border-t border-black/[0.06] text-center">
+            <div className="pt-3 border-t border-black/[0.06] space-y-1.5 text-center">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleMainGoogleFallback()}
-                className="text-[11px] font-medium text-[#666] hover:text-[#A50050] underline"
+                className="w-full py-2.5 rounded-xl border border-black/15 bg-[#FAF7F9] hover:bg-[#F9E4EF] text-xs font-semibold text-[#181818] transition"
               >
-                Desktop browser only: Sign in with Google
+                Sign in with Google ({MAIN_ADMIN_EMAIL})
               </button>
+              <p className="text-[10.5px] text-[#666]">
+                Chrome/Web browser mein Google Sign-In use karein · Mobile App mein Password login ya Forgot Password se naya password set karein.
+              </p>
             </div>
           </form>
         ) : (
@@ -364,13 +385,21 @@ export const AdminGatePage: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showCoPass ? 'text' : 'password'}
                   value={coPass}
                   onChange={(e) => setCoPass(e.target.value)}
                   placeholder="Enter Co-Admin password"
                   required
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                  className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowCoPass(!showCoPass)}
+                  aria-label="Toggle Co-Admin password visibility"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] p-1"
+                >
+                  {showCoPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -459,16 +488,20 @@ const DirectVideoUploader: React.FC<{
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [progressInfo, setProgressInfo] = useState<CloudinaryUploadProgress | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
   const startUpload = async (file: File) => {
+    setUploadError(null);
     const isVideo =
       file.type.startsWith('video/') ||
-      /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i.test(file.name);
+      /\.(mp4|mov|webm|mkv|m4v|avi|3gp|flv)$/i.test(file.name);
     if (!isVideo) {
-      showToast('Please select a valid video file (MP4, MOV, WebM, MKV).');
+      const msg = 'Please select a valid video file (MP4, MOV, WebM, MKV).';
+      setUploadError(msg);
+      showToast(msg);
       return;
     }
 
@@ -479,7 +512,7 @@ const DirectVideoUploader: React.FC<{
     const controller = new AbortController();
     abortRef.current = controller;
     setUploading(true);
-    setFileName(file.name);
+    setFileName(file.name || 'lecture_video.mp4');
     setProgressInfo({
       percent: 0,
       loadedBytes: 0,
@@ -493,6 +526,7 @@ const DirectVideoUploader: React.FC<{
         onProgress: (info) => setProgressInfo(info),
       });
       onChange(url);
+      setUploadError(null);
       const autoPoster = getCloudinaryVideoPosterUrl(url);
       if (autoPoster && onPosterReady) {
         onPosterReady(autoPoster);
@@ -500,6 +534,9 @@ const DirectVideoUploader: React.FC<{
       showToast('Video uploaded directly! Preview is ready.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Video upload failed.';
+      if (msg !== 'Upload cancelled.') {
+        setUploadError(msg);
+      }
       showToast(msg);
     } finally {
       setUploading(false);
@@ -579,7 +616,26 @@ const DirectVideoUploader: React.FC<{
             Tap to pick or drop lecture video here
           </p>
           <p className="text-[11px] text-[#666] mt-0.5">
-            MP4, MOV, WebM, MKV · Direct Cloudinary Video CDN
+            MP4, MOV, WebM, MKV · Direct Cloudinary Video CDN (up to 100 MB on Free plan)
+          </p>
+        </div>
+      )}
+
+      {/* Persistent Inline Upload Error Banner */}
+      {uploadError && !uploading && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold leading-snug">{uploadError}</p>
+            <button
+              type="button"
+              onClick={() => setUploadError(null)}
+              className="px-2 py-0.5 rounded bg-white border border-red-200 text-[10px] font-bold text-red-700 shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="text-[11px] text-red-700">
+            Tip: Agar video 100 MB se bada hai to compress karein ya neeche YouTube / Google Drive link paste karein.
           </p>
         </div>
       )}
@@ -887,6 +943,20 @@ export const AdminDashboardPage: React.FC = () => {
   const [upiId, setUpiId] = useState(instituteConfig.upiId || '');
   const [paymentQrUrl, setPaymentQrUrl] = useState(instituteConfig.paymentQrUrl || '');
   const [paymentNote, setPaymentNote] = useState(instituteConfig.paymentNote || '');
+  const [gatewayProvider, setGatewayProvider] = useState<PaymentGatewayProvider>(
+    instituteConfig.paymentGatewayProvider || 'razorpay'
+  );
+  const [gatewayServerUrl, setGatewayServerUrl] = useState(
+    instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER
+  );
+  const [gatewayDisplayName, setGatewayDisplayName] = useState(
+    instituteConfig.paymentDisplayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME
+  );
+  const [gatewayOnlineEnabled, setGatewayOnlineEnabled] = useState<boolean>(
+    instituteConfig.paymentOnlineEnabled !== false
+  );
+  const [gatewayTestResult, setGatewayTestResult] = useState<string>('');
+  const [gatewayTesting, setGatewayTesting] = useState<boolean>(false);
   const [slidesDraft, setSlidesDraft] = useState<HeroSlide[]>(
     instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0
       ? instituteConfig.heroSlides
@@ -897,7 +967,15 @@ export const AdminDashboardPage: React.FC = () => {
     checked: boolean;
     reachable: boolean;
     razorpayConfigured: boolean;
-  }>({ checked: false, reachable: false, razorpayConfigured: false });
+    phonepeConfigured: boolean;
+    serverUrl: string;
+  }>({
+    checked: false,
+    reachable: false,
+    razorpayConfigured: false,
+    phonepeConfigured: false,
+    serverUrl: instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER,
+  });
   const [rzpTransactions, setRzpTransactions] = useState<IfdaServerPaymentRecord[]>([]);
   const [rzpTotalRevenue, setRzpTotalRevenue] = useState<number>(0);
   const [rzpLoading, setRzpLoading] = useState<boolean>(false);
@@ -910,6 +988,8 @@ export const AdminDashboardPage: React.FC = () => {
         checked: true,
         reachable: status.reachable,
         razorpayConfigured: status.razorpayConfigured,
+        phonepeConfigured: status.phonepeConfigured,
+        serverUrl: status.serverUrl,
       });
       if (status.reachable && adminRole === 'main-admin' && auth.currentUser) {
         const token = await auth.currentUser.getIdToken();
@@ -943,6 +1023,12 @@ export const AdminDashboardPage: React.FC = () => {
     setUpiId(instituteConfig.upiId || '');
     setPaymentQrUrl(instituteConfig.paymentQrUrl || '');
     setPaymentNote(instituteConfig.paymentNote || '');
+    setGatewayProvider(instituteConfig.paymentGatewayProvider || 'razorpay');
+    setGatewayServerUrl(instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER);
+    setGatewayDisplayName(
+      instituteConfig.paymentDisplayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME
+    );
+    setGatewayOnlineEnabled(instituteConfig.paymentOnlineEnabled !== false);
     if (instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0) {
       setSlidesDraft(instituteConfig.heroSlides);
     }
@@ -2521,7 +2607,15 @@ export const AdminDashboardPage: React.FC = () => {
                   </select>
                   <select
                     value={lcStatus}
-                    onChange={(e) => setLcStatus(e.target.value as LiveClassItem['status'])}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as LiveClassItem['status'];
+                      setLcStatus(nextStatus);
+                      if (nextStatus === 'recorded' && lcDelivery === 'webrtc') {
+                        setLcDelivery('recording');
+                      } else if (nextStatus === 'live' && lcDelivery === 'recording') {
+                        setLcDelivery('webrtc');
+                      }
+                    }}
                     className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
                   >
                     <option value="live">Live Now</option>
@@ -2601,8 +2695,9 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                   {lcIsPaid && (
                     <p className="text-[11px] text-[#666]">
-                      Students must pay via UPI/QR and submit their UTR to unlock this class. Verify
-                      their payment in <strong>Admissions &amp; Fees → Fee Payments Queue</strong>.
+                      Students can pay directly via <strong>Chrome (Razorpay / UPI)</strong> for
+                      instant unlock, or submit UPI QR / UTR for verification in{' '}
+                      <strong>Admissions &amp; Fees → Fee Payments Queue</strong>.
                     </p>
                   )}
                 </div>
@@ -3223,18 +3318,28 @@ export const AdminDashboardPage: React.FC = () => {
                 <h1 className="text-xl font-bold text-[#181818]">
                   Admissions, Fee Installments &amp; Certificates
                 </h1>
-                <button
-                  type="button"
-                  onClick={() => void loadGatewayAndTransactions()}
-                  disabled={rzpLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/15 bg-white text-xs font-semibold text-[#181818] hover:bg-black/[0.03] disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${rzpLoading ? 'animate-spin' : ''}`} />
-                  Refresh Razorpay Status
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSection('settings')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F9E4EF] text-[#A50050] text-xs font-semibold hover:bg-[#F5D3E5]"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    Edit Payment Gateway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void loadGatewayAndTransactions()}
+                    disabled={rzpLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/15 bg-white text-xs font-semibold text-[#181818] hover:bg-black/[0.03] disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${rzpLoading ? 'animate-spin' : ''}`} />
+                    Refresh Status
+                  </button>
+                </div>
               </div>
 
-              {/* Razorpay Server Gateway Card */}
+              {/* Dynamic Payment Gateway Card (Razorpay / PhonePe / UPI-only) */}
               <div className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -3243,22 +3348,35 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                     <div>
                       <h2 className="text-sm font-bold text-[#181818]">
-                        IFDA Razorpay Payment Gateway
+                        IFDA Payment Gateway ({getGatewayProviderLabel(instituteConfig.paymentGatewayProvider)})
                       </h2>
                       <p className="text-xs text-[#666]">
-                        Server-verified Razorpay orders (strictly isolated to IFDA) + UPI QR fallback
+                        Active Server:{' '}
+                        <span className="font-mono text-[#181818]">
+                          {instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER}
+                        </span>{' '}
+                        · Editable anytime in Settings
                       </p>
                     </div>
                   </div>
                   {rzpGateway.checked ? (
-                    rzpGateway.reachable && rzpGateway.razorpayConfigured ? (
+                    instituteConfig.paymentGatewayProvider === 'upi-only' ||
+                    instituteConfig.paymentOnlineEnabled === false ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-200">
+                        Manual UPI QR Mode Active
+                      </span>
+                    ) : rzpGateway.reachable &&
+                      ((instituteConfig.paymentGatewayProvider === 'phonepe' &&
+                        rzpGateway.phonepeConfigured) ||
+                        (instituteConfig.paymentGatewayProvider !== 'phonepe' &&
+                          rzpGateway.razorpayConfigured)) ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Connected &amp; Ready
                       </span>
                     ) : rzpGateway.reachable ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200">
-                        Server Online · Add RAZORPAY_KEY_ID &amp; RAZORPAY_KEY_SECRET in Env
+                        Server Online · Add Gateway Keys on Render Env
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-50 text-red-700 text-xs font-semibold border border-red-200">
@@ -3947,6 +4065,12 @@ export const AdminDashboardPage: React.FC = () => {
                     upiId: upiId.trim(),
                     paymentQrUrl: paymentQrUrl.trim(),
                     paymentNote: paymentNote.trim(),
+                    paymentGatewayProvider: gatewayProvider,
+                    paymentServerUrl:
+                      sanitizePaymentServerUrl(gatewayServerUrl) || DEFAULT_IFDA_PAYMENT_SERVER,
+                    paymentDisplayName:
+                      gatewayDisplayName.trim() || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+                    paymentOnlineEnabled: gatewayOnlineEnabled,
                   });
                 }}
                 className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
@@ -4013,10 +4137,134 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-black/[0.06] space-y-3">
-                  <h2 className="text-sm font-bold text-[#A50050]">
-                    2. Fee Payment &amp; Shop UPI Details
-                  </h2>
+                <div className="pt-3 border-t border-black/[0.06] space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-[#A50050]">
+                        2. Payment Gateway (Editable Anytime) &amp; UPI Details
+                      </h2>
+                      <p className="text-[11px] text-[#666]">
+                        Switch between Razorpay, PhonePe, or UPI QR anytime &amp; update Server URL
+                        or Brand Name without rebuilding the app.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Active Gateway Provider Switcher */}
+                  <div className="p-3.5 rounded-xl bg-[#FFF6FA] border border-[#A50050]/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[#181818]">
+                        Active Payment Gateway
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#181818] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gatewayOnlineEnabled}
+                          onChange={(e) => setGatewayOnlineEnabled(e.target.checked)}
+                          className="accent-[#A50050] w-4 h-4"
+                        />
+                        <span>Online Chrome Checkout Enabled</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white border border-black/10">
+                      {[
+                        { id: 'razorpay' as const, label: 'Razorpay (Chrome)' },
+                        { id: 'phonepe' as const, label: 'PhonePe (Chrome)' },
+                        { id: 'upi-only' as const, label: 'UPI QR Only' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setGatewayProvider(opt.id)}
+                          className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition ${
+                            gatewayProvider === opt.id
+                              ? 'bg-[#A50050] text-white shadow-xs'
+                              : 'text-[#555] hover:bg-black/[0.03]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          Payment Server URL (Render / Domain)
+                        </label>
+                        <input
+                          value={gatewayServerUrl}
+                          onChange={(e) => setGatewayServerUrl(e.target.value)}
+                          placeholder="https://jaiambey.shop"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          Checkout Display / Business Name
+                        </label>
+                        <input
+                          value={gatewayDisplayName}
+                          onChange={(e) => setGatewayDisplayName(e.target.value)}
+                          placeholder="IFDA – Institute of Fashion Design & Art"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={gatewayTesting}
+                        onClick={async () => {
+                          setGatewayTesting(true);
+                          setGatewayTestResult('');
+                          const res = await checkIfdaPaymentGateway(gatewayServerUrl);
+                          setGatewayTesting(false);
+                          if (!res.reachable) {
+                            setGatewayTestResult(
+                              `Offline / Unreachable: ${res.serverUrl}/api/ifda/health`
+                            );
+                          } else {
+                            setGatewayTestResult(
+                              `Connected (${res.serverUrl}) · Razorpay: ${
+                                res.razorpayConfigured ? 'Ready ✓' : 'Not set'
+                              } · PhonePe: ${res.phonepeConfigured ? 'Ready ✓' : 'Add Keys on Render'}`
+                            );
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#181818] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${gatewayTesting ? 'animate-spin' : ''}`} />
+                        {gatewayTesting ? 'Testing...' : 'Test Gateway Connection'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGatewayServerUrl(DEFAULT_IFDA_PAYMENT_SERVER);
+                          setGatewayDisplayName(DEFAULT_IFDA_PAYMENT_DISPLAY_NAME);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-black/15 text-[11px] font-semibold text-[#555]"
+                      >
+                        Reset Server URL
+                      </button>
+                    </div>
+
+                    {gatewayTestResult && (
+                      <p className="text-[11px] font-semibold text-[#181818] bg-white px-3 py-2 rounded-lg border border-black/10">
+                        {gatewayTestResult}
+                      </p>
+                    )}
+
+                    <p className="text-[10.5px] text-[#666] leading-relaxed">
+                      Security note: Secret API keys (Razorpay Secret / PhonePe Salt Key) always stay
+                      safely inside Render Environment Variables — never in the app. Jab aap naya
+                      PhonePe ya IFDA Razorpay account bana lein, bas Render Env keys update karein
+                      ya upar naya Server URL daal kar Save kar dein.
+                    </p>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold mb-1">Institute UPI ID</label>
@@ -4064,9 +4312,25 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
 
                 <div className="pt-3 border-t border-black/[0.06] space-y-3">
-                  <h2 className="text-sm font-bold text-[#A50050]">
-                    3. Cloudinary Direct Upload (Pre-configured)
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-[#A50050]">
+                      3. Cloudinary Direct Upload (Pre-configured)
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setCloudName(DEFAULT_CLOUDINARY_CLOUD_NAME);
+                        setUploadPreset(DEFAULT_CLOUDINARY_UPLOAD_PRESET);
+                        await saveInstituteConfig({
+                          cloudinaryCloudName: DEFAULT_CLOUDINARY_CLOUD_NAME,
+                          cloudinaryUploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET,
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F9E4EF] hover:bg-[#F5D3E5] text-[#A50050] text-[11px] font-semibold"
+                    >
+                      Reset Default ({DEFAULT_CLOUDINARY_CLOUD_NAME} / {DEFAULT_CLOUDINARY_UPLOAD_PRESET})
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold mb-1">Cloud Name</label>
@@ -4087,6 +4351,9 @@ export const AdminDashboardPage: React.FC = () => {
                       />
                     </div>
                   </div>
+                  <p className="text-[11px] text-[#666]">
+                    Free Cloudinary plan supports direct videos up to <strong>100 MB</strong> per file (auto-chunked in 6 MB parts with retry). For larger HD lectures, paste a YouTube or Google Drive link.
+                  </p>
                 </div>
 
                 <button

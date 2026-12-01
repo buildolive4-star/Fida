@@ -120,13 +120,13 @@ export const AndroidStatusBar: React.FC = () => {
 };
 
 export const MainHeader: React.FC = () => {
-  const { setDrawerOpen, unreadCount, navigate, profile, settings, updateSettings, adminRole } =
+  const { setDrawerOpen, unreadCount, navigate, route, profile, settings, updateSettings, adminRole } =
     useApp();
   const tapTimesRef = useRef<number[]>([]);
 
   const handleBrandTap = () => {
     const now = Date.now();
-    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 3500), now];
     tapTimesRef.current = recent;
 
     if (recent.length >= 5) {
@@ -135,7 +135,7 @@ export const MainHeader: React.FC = () => {
       return;
     }
 
-    if (recent.length === 1) {
+    if (recent.length === 1 && route.screen !== 'home') {
       navigate('home');
     }
   };
@@ -419,7 +419,7 @@ export const NavigationDrawer: React.FC = () => {
 
             {/* Footer Actions */}
             <div className="p-3 border-t border-black/[0.06] space-y-1.5">
-              {adminRole !== 'none' && (
+              {adminRole !== 'none' ? (
                 <button
                   type="button"
                   onClick={() => navigate('admin-dashboard')}
@@ -427,6 +427,15 @@ export const NavigationDrawer: React.FC = () => {
                 >
                   <ShieldCheck className="w-4 h-4 text-[#D4A017]" />
                   Open Admin Panel
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('admin-gate')}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#444] bg-[#FAF7F9] hover:bg-[#F9E4EF] border border-black/10 transition"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#A50050]" />
+                  Admin / Co-Admin Login
                 </button>
               )}
               {!firebaseUser ? (

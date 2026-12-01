@@ -67,8 +67,12 @@ import {
   DEFAULT_CLOUDINARY_UPLOAD_PRESET,
 } from '../utils/cloudinary';
 import {
+  DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+  DEFAULT_IFDA_PAYMENT_SERVER,
   fetchIfdaUserPayments,
   IfdaServerPaymentRecord,
+  sanitizePaymentServerUrl,
+  setRuntimePaymentGatewayConfig,
 } from '../utils/paymentApi';
 
 export interface AuthActionResult {
@@ -176,7 +180,8 @@ interface AppContextValue {
     liveClass: LiveClassItem,
     method: string,
     utrNumber: string,
-    screenshotUrl?: string
+    screenshotUrl?: string,
+    options?: { silentSuccessToast?: boolean; serverPaymentVerified?: boolean }
   ) => Promise<boolean>;
   myShopOrders: ShopOrder[];
   placeShopOrder: (order: {
@@ -330,6 +335,10 @@ const DEFAULT_CONFIG: InstituteConfig = {
   upiId: '',
   paymentQrUrl: '',
   paymentNote: 'Pay via UPI / QR Code and enter your 12-digit UTR / Transaction ID below.',
+  paymentGatewayProvider: 'razorpay',
+  paymentServerUrl: DEFAULT_IFDA_PAYMENT_SERVER,
+  paymentDisplayName: DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+  paymentOnlineEnabled: true,
   heroSlides: [],
   isPublic: true,
 };
@@ -466,11 +475,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const toastTimerRef = useRef<number | null>(null);
+  const coAdminLoginInFlightRef = useRef<boolean>(false);
   const showToast = (msg: string) => {
     setToastMessage(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3200);
   };
+
+  // Sync runtime payment gateway configuration whenever instituteConfig updates
+  useEffect(() => {
+    setRuntimePaymentGatewayConfig({
+      serverUrl: instituteConfig.paymentServerUrl || DEFAULT_IFDA_PAYMENT_SERVER,
+      provider: instituteConfig.paymentGatewayProvider || 'razorpay',
+      displayName: instituteConfig.paymentDisplayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+      onlineEnabled: instituteConfig.paymentOnlineEnabled !== false,
+    });
+  }, [
+    instituteConfig.paymentServerUrl,
+    instituteConfig.paymentGatewayProvider,
+    instituteConfig.paymentDisplayName,
+    instituteConfig.paymentOnlineEnabled,
+  ]);
 
   useEffect(() => {
     try {
@@ -518,11 +543,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           email: user.email || MAIN_ADMIN_EMAIL,
           permissions: ALL_PERMISSIONS,
         });
-      } else {
+      } else if (!coAdminLoginInFlightRef.current) {
         // Check if this UID has an active verified Co-Admin session doc
         try {
           const adminDoc = await getDoc(doc(db, 'admins', user.uid));
-          if (adminDoc.exists()) {
+          if (coAdminLoginInFlightRef.current) {
+            // Co-admin login flow is actively establishing the session; do not clobber it
+          } else if (adminDoc.exists()) {
             const d = adminDoc.data();
             setAdminSession({
               role: 'co-admin',
@@ -545,7 +572,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setAdminSession(null);
           }
         } catch {
-          setAdminSession(null);
+          if (!coAdminLoginInFlightRef.current) {
+            setAdminSession(null);
+          }
         }
       }
 
@@ -729,6 +758,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               upiId: String(raw.upiId || ''),
               paymentQrUrl: String(raw.paymentQrUrl || ''),
               paymentNote: String(raw.paymentNote || DEFAULT_CONFIG.paymentNote || ''),
+              paymentGatewayProvider:
+                raw.paymentGatewayProvider === 'phonepe' ||
+                raw.paymentGatewayProvider === 'upi-only' ||
+                raw.paymentGatewayProvider === 'razorpay'
+                  ? raw.paymentGatewayProvider
+                  : 'razorpay',
+              paymentServerUrl:
+                sanitizePaymentServerUrl(String(raw.paymentServerUrl || '')) ||
+                DEFAULT_IFDA_PAYMENT_SERVER,
+              paymentDisplayName:
+                String(raw.paymentDisplayName || '').trim() || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+              paymentOnlineEnabled: raw.paymentOnlineEnabled !== false,
               heroSlides: Array.isArray(raw.heroSlides) ? (raw.heroSlides as HeroSlide[]) : [],
               isPublic: Boolean(raw.isPublic ?? true),
             });
@@ -750,14 +791,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const uid = firebaseUser.uid;
     const unsubs: (() => void)[] = [];
 
-    // Hydrate server-verified Razorpay payments (non-blocking)
+    // Hydrate cached & server-verified Razorpay payments (non-blocking)
+    const cacheKey = `ifda_verified_payments_${uid}`;
+    try {
+      const cachedRaw = localStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cachedList = JSON.parse(cachedRaw) as IfdaServerPaymentRecord[];
+        if (Array.isArray(cachedList) && cachedList.length > 0) {
+          setVerifiedServerPayments(cachedList);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
     let cancelled = false;
     firebaseUser
       .getIdToken()
       .then((tok) => fetchIfdaUserPayments(uid, tok))
       .then((list) => {
         if (!cancelled && list.length > 0) {
-          setVerifiedServerPayments(list);
+          setVerifiedServerPayments((prev) => {
+            const byId = new Map<string, IfdaServerPaymentRecord>();
+            for (const item of list) byId.set(item.paymentId, item);
+            for (const item of prev) {
+              if (!byId.has(item.paymentId)) byId.set(item.paymentId, item);
+            }
+            const merged = Array.from(byId.values()).sort(
+              (a, b) => (b.verifiedAt || 0) - (a.verifiedAt || 0)
+            );
+            try {
+              localStorage.setItem(cacheKey, JSON.stringify(merged.slice(0, 50)));
+            } catch {
+              // ignore storage errors
+            }
+            return merged;
+          });
         }
       })
       .catch(() => {});
@@ -1190,7 +1259,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     try {
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-      showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
+      if (cred.user.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase()) {
+        setAdminSession({
+          role: 'main-admin',
+          name: cred.user.displayName || 'IFDA Main Admin',
+          email: MAIN_ADMIN_EMAIL,
+          permissions: ALL_PERMISSIONS,
+        });
+        showToast('Main Admin signed in! Open Admin Panel from Menu anytime.');
+      } else {
+        showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
+      }
       setHistory([{ screen: 'home' }]);
       return { ok: true };
     } catch (err) {
@@ -1328,6 +1407,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setHistory([{ screen: 'admin-dashboard' }]);
       return { ok: true };
     } catch (err) {
+      const code = getFirebaseErrorCode(err);
+      if (!isFirstTimeSetup && (code === 'auth/invalid-credential' || code === 'auth/wrong-password')) {
+        return {
+          ok: false,
+          error:
+            'Incorrect password. Agar aapne pehle Google se account banaya tha ya password bhul gaye hain, to neeche "Forgot Password?" dabakar email link se naya password set karein (ya Google Sign-In use karein).',
+        };
+      }
+      if (isFirstTimeSetup && code === 'auth/email-already-in-use') {
+        return {
+          ok: false,
+          error:
+            'Is email par account pehle se bana hua hai. "Already set password? Sign In" dabakar login karein ya "Forgot Password?" se naya password set karein.',
+        };
+      }
       return mapFirebaseAuthError(err, 'Main Admin sign-in failed.');
     }
   };
@@ -1367,84 +1461,104 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const authEmail = `${usernameKey}.${providedHash.slice(0, 8)}@coadmin.ifda.internal`;
     const authPassword = `IFDA#${providedHash.slice(8, 32)}`;
 
-    let user: FirebaseUser | null = null;
+    coAdminLoginInFlightRef.current = true;
     try {
-      if (auth.currentUser && auth.currentUser.email?.toLowerCase() !== authEmail.toLowerCase()) {
-        await signOut(auth);
-      }
-      if (auth.currentUser && auth.currentUser.email?.toLowerCase() === authEmail.toLowerCase()) {
-        user = auth.currentUser;
-      } else {
-        try {
-          const cred = await signInWithEmailAndPassword(auth, authEmail, authPassword);
-          user = cred.user;
-        } catch (signInErr) {
-          const code = getFirebaseErrorCode(signInErr);
-          if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
-            return mapFirebaseAuthError(signInErr, 'Enable Email/Password in Firebase Console.');
-          }
-          if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
-            const created = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
-            user = created.user;
-          } else {
-            return mapFirebaseAuthError(signInErr, 'Co-Admin authentication failed.');
+      let user: FirebaseUser | null = null;
+      try {
+        if (auth.currentUser && auth.currentUser.email?.toLowerCase() !== authEmail.toLowerCase()) {
+          await signOut(auth);
+        }
+        if (auth.currentUser && auth.currentUser.email?.toLowerCase() === authEmail.toLowerCase()) {
+          user = auth.currentUser;
+        } else {
+          try {
+            const cred = await signInWithEmailAndPassword(auth, authEmail, authPassword);
+            user = cred.user;
+          } catch (signInErr) {
+            const code = getFirebaseErrorCode(signInErr);
+            if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+              return mapFirebaseAuthError(signInErr, 'Enable Email/Password in Firebase Console.');
+            }
+            if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+              const created = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+              user = created.user;
+            } else {
+              return mapFirebaseAuthError(signInErr, 'Co-Admin authentication failed.');
+            }
           }
         }
-      }
-    } catch (err) {
-      return mapFirebaseAuthError(err, 'Co-Admin login failed.');
-    }
-
-    if (!user) {
-      return { ok: false, error: 'Unable to start Co-Admin session.' };
-    }
-
-    // Firestore Security Rules strictly verify coAdmins/{usernameKey}.active == true && passHash == providedHash
-    const adminDocRef = doc(db, 'admins', user.uid);
-    try {
-      const existingSnap = await getDoc(adminDocRef);
-      if (existingSnap.exists()) {
-        await updateDoc(adminDocRef, {
-          coAdminId: usernameKey,
-          name: name.trim().slice(0, 100),
-          providedHash,
-          email: authEmail.slice(0, 160),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(adminDocRef, {
-          uid: user.uid,
-          coAdminId: usernameKey,
-          name: name.trim().slice(0, 100),
-          role: 'co-admin',
-          providedHash,
-          email: authEmail.slice(0, 160),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      } catch (err) {
+        return mapFirebaseAuthError(err, 'Co-Admin login failed.');
       }
 
-      setAdminSession({
-        role: 'co-admin',
-        name: name.trim(),
-        email: authEmail,
-        coAdminId: usernameKey,
-        permissions: ALL_PERMISSIONS,
-      });
-      showToast(`Co-Admin "${name.trim()}" verified!`);
-      setHistory([{ screen: 'admin-dashboard' }]);
-      return { ok: true };
-    } catch {
-      // Invalid Co-Admin name/password or disabled account — sign out immediately!
+      if (!user) {
+        return { ok: false, error: 'Unable to start Co-Admin session.' };
+      }
+
+      // Firestore Security Rules strictly verify coAdmins/{usernameKey}.active == true && passHash == providedHash
+      const adminDocRef = doc(db, 'admins', user.uid);
       try {
-        await signOut(auth);
-      } catch {
-        // ignore
+        const existingSnap = await getDoc(adminDocRef);
+        if (existingSnap.exists()) {
+          await updateDoc(adminDocRef, {
+            coAdminId: usernameKey,
+            name: name.trim().slice(0, 100),
+            providedHash,
+            email: authEmail.slice(0, 160),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(adminDocRef, {
+            uid: user.uid,
+            coAdminId: usernameKey,
+            name: name.trim().slice(0, 100),
+            role: 'co-admin',
+            providedHash,
+            email: authEmail.slice(0, 160),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        setProfile({
+          ...EMPTY_PROFILE,
+          uid: user.uid,
+          name: name.trim(),
+          studentId: 'CO-ADMIN',
+          email: authEmail,
+          batch: 'IFDA Admin Team',
+        });
+        setAdminSession({
+          role: 'co-admin',
+          name: name.trim(),
+          email: authEmail,
+          coAdminId: usernameKey,
+          permissions: ALL_PERMISSIONS,
+        });
+        showToast(`Co-Admin "${name.trim()}" verified!`);
+        setHistory([{ screen: 'admin-dashboard' }]);
+        return { ok: true };
+      } catch (verifyErr) {
+        console.warn('Co-Admin verification error:', verifyErr);
+        const code = getFirebaseErrorCode(verifyErr);
+        try {
+          await signOut(auth);
+        } catch {
+          // ignore
+        }
+        if (code === 'unavailable' || code === 'deadline-exceeded') {
+          return {
+            ok: false,
+            error: 'Network timeout while verifying Co-Admin. Check internet and try again.',
+          };
+        }
+        return {
+          ok: false,
+          error: 'Invalid Co-Admin Name or Password, or this Co-Admin account is disabled.',
+        };
       }
-      return {
-        ok: false,
-        error: 'Invalid Co-Admin Name or Password, or this Co-Admin account is disabled.',
-      };
+    } finally {
+      coAdminLoginInFlightRef.current = false;
     }
   };
 
@@ -1716,7 +1830,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     liveClass: LiveClassItem,
     method: string,
     utrNumber: string,
-    screenshotUrl?: string
+    screenshotUrl?: string,
+    options?: { silentSuccessToast?: boolean; serverPaymentVerified?: boolean }
   ): Promise<boolean> => {
     if (!auth.currentUser) {
       showToast('Please sign in first to unlock this class.');
@@ -1762,9 +1877,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           createdAt: serverTimestamp(),
         });
       }
-      showToast('Class payment submitted! Access unlocks once Admin verifies your UTR.');
+      if (!options?.silentSuccessToast) {
+        showToast('Class payment submitted! Access unlocks once Admin verifies your UTR.');
+      }
       return true;
     } catch (err) {
+      if (options?.serverPaymentVerified) {
+        console.warn('Firestore payment receipt log skipped after server verification:', err);
+        return false;
+      }
       handleFirestoreError(err, OperationType.CREATE, `payments/class-${liveClass.id}`);
     }
   };
@@ -1772,7 +1893,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const registerVerifiedServerPayment = (rec: IfdaServerPaymentRecord) => {
     setVerifiedServerPayments((prev) => {
       if (prev.some((p) => p.paymentId === rec.paymentId)) return prev;
-      return [rec, ...prev];
+      const next = [rec, ...prev];
+      const uid = auth.currentUser?.uid || rec.userId;
+      if (uid) {
+        try {
+          localStorage.setItem(`ifda_verified_payments_${uid}`, JSON.stringify(next.slice(0, 50)));
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return next;
     });
   };
 
@@ -2580,6 +2710,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         upiId: (merged.upiId || '').slice(0, 120),
         paymentQrUrl: (merged.paymentQrUrl || '').slice(0, 600),
         paymentNote: (merged.paymentNote || '').slice(0, 300),
+        paymentGatewayProvider:
+          merged.paymentGatewayProvider === 'phonepe' ||
+          merged.paymentGatewayProvider === 'upi-only' ||
+          merged.paymentGatewayProvider === 'razorpay'
+            ? merged.paymentGatewayProvider
+            : 'razorpay',
+        paymentServerUrl: (
+          sanitizePaymentServerUrl(merged.paymentServerUrl) || DEFAULT_IFDA_PAYMENT_SERVER
+        ).slice(0, 300),
+        paymentDisplayName: (
+          merged.paymentDisplayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME
+        ).slice(0, 120),
+        paymentOnlineEnabled: merged.paymentOnlineEnabled !== false,
         heroSlides: cleanSlides,
         isPublic: true,
         updatedAt: serverTimestamp(),

@@ -443,6 +443,17 @@ export const LoginPage: React.FC = () => {
             Create Student Account
           </button>
         </div>
+
+        <div className="mt-6 pt-5 border-t border-black/[0.06] text-center">
+          <button
+            type="button"
+            onClick={() => navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF7F9] hover:bg-[#F9E4EF] border border-black/10 text-xs font-semibold text-[#444] hover:text-[#A50050] transition"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#A50050]" />
+            <span>{adminRole !== 'none' ? 'Open Admin Panel' : 'Admin / Co-Admin Login'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

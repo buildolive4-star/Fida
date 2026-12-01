@@ -1,15 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
+  Lock,
   Maximize,
   Minimize,
   Pause,
+  PictureInPicture2,
   Play,
   RefreshCw,
   RotateCcw,
   RotateCw,
   Settings,
+  Unlock,
   Video,
   Volume2,
   VolumeX,
@@ -21,6 +27,7 @@ import {
   isCloudinaryVideoUrl,
   VideoQualityOption,
 } from '../utils/cloudinary';
+import { launchUrlInExternalChrome } from '../utils/paymentApi';
 import { SafeImage } from './AppChrome';
 
 interface ProfessionalVideoPlayerProps {
@@ -31,6 +38,10 @@ interface ProfessionalVideoPlayerProps {
   watermarkText?: string;
   emptyHint?: string;
   onEnded?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -52,6 +63,42 @@ function formatTime(sec: number): string {
   return `${pad(mins)}:${pad(secs)}`;
 }
 
+function getResumeStorageKey(url?: string): string | null {
+  if (!url || !url.trim()) return null;
+  let hash = 0;
+  const clean = url.trim();
+  for (let i = 0; i < clean.length; i++) {
+    hash = (hash * 31 + clean.charCodeAt(i)) | 0;
+  }
+  return `ifda_vid_pos_${Math.abs(hash)}`;
+}
+
+function readSavedPosition(url?: string): number {
+  const key = getResumeStorageKey(url);
+  if (!key) return 0;
+  try {
+    const raw = localStorage.getItem(key);
+    const num = raw ? Number(raw) : 0;
+    return Number.isFinite(num) && num > 4 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveVideoPosition(url: string | undefined, pos: number, total: number) {
+  const key = getResumeStorageKey(url);
+  if (!key) return;
+  try {
+    if (total > 0 && pos >= total * 0.96) {
+      localStorage.removeItem(key);
+    } else if (pos > 4) {
+      localStorage.setItem(key, String(Math.floor(pos)));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = ({
   title,
   subtitle,
@@ -60,11 +107,17 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
   watermarkText,
   emptyHint,
   onEnded,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const tapTimerRef = useRef<number | null>(null);
+  const seekFeedbackTimerRef = useRef<number | null>(null);
+  const lastSavedSecRef = useRef<number>(0);
   const lastTapRef = useRef<{ time: number; zone: 'left' | 'right' | 'center' }>({
     time: 0,
     zone: 'center',
@@ -77,6 +130,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
     posterUrl || getCloudinaryVideoPosterUrl(media?.kind === 'direct-video' ? media.url : undefined);
 
   const [quality, setQuality] = useState<VideoQualityOption>('auto');
+  const [fallbackToRaw, setFallbackToRaw] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -86,19 +140,29 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [isLocked, setIsLocked] = useState(false);
   const [openMenu, setOpenMenu] = useState<'none' | 'speed' | 'quality'>('none');
   const [isExpanded, setIsExpanded] = useState(false);
-  const [seekFeedback, setSeekFeedback] = useState<'back' | 'forward' | null>(null);
+  const [showRemaining, setShowRemaining] = useState(false);
+  const [scrubPreview, setScrubPreview] = useState<{ time: number; pct: number } | null>(null);
+  const [resumedFromSec, setResumedFromSec] = useState<number | null>(null);
+  const [seekFeedback, setSeekFeedback] = useState<{ dir: 'back' | 'forward'; amount: number } | null>(
+    null
+  );
   const [hasError, setHasError] = useState(false);
 
   const effectiveVideoSrc = useMemo(() => {
     if (!media || media.kind !== 'direct-video') return '';
+    if (fallbackToRaw) return media.url;
     return getCloudinaryVideoQualityUrl(media.url, quality);
-  }, [media, quality]);
+  }, [media, quality, fallbackToRaw]);
 
   const supportsQualitySwitch = Boolean(
     media?.kind === 'direct-video' && isCloudinaryVideoUrl(media.url)
   );
+  const supportsPiP =
+    typeof document !== 'undefined' &&
+    Boolean((document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled);
 
   // Reset state cleanly when source URL changes
   useEffect(() => {
@@ -106,38 +170,62 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
     setDuration(0);
     setBufferedEnd(0);
     setIsPlaying(false);
+    setIsLocked(false);
     setHasError(false);
     setOpenMenu('none');
     setQuality('auto');
-    pendingSeekTimeRef.current = null;
+    setFallbackToRaw(false);
+    setScrubPreview(null);
+    lastSavedSecRef.current = 0;
+
+    const saved = readSavedPosition(videoUrl);
+    if (saved > 4) {
+      pendingSeekTimeRef.current = saved;
+      setResumedFromSec(saved);
+    } else {
+      pendingSeekTimeRef.current = null;
+      setResumedFromSec(null);
+    }
   }, [videoUrl]);
 
-  // Listen to native fullscreen changes
+  // Auto-hide resume chip after 3.5s
+  useEffect(() => {
+    if (resumedFromSec === null) return;
+    const t = window.setTimeout(() => setResumedFromSec(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [resumedFromSec]);
+
+  // Listen to native fullscreen & Escape key
   useEffect(() => {
     const handleFsChange = () => {
       if (!document.fullscreenElement && isExpanded) {
-        // Only sync down if browser exited native fullscreen
+        setIsExpanded(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isExpanded) {
         setIsExpanded(false);
       }
     };
     document.addEventListener('fullscreenchange', handleFsChange);
-    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      window.removeEventListener('keydown', handleEsc);
+    };
   }, [isExpanded]);
 
-  const scheduleHideControls = useCallback(
-    (playingState: boolean) => {
-      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
-      if (!playingState) {
-        setShowControls(true);
-        return;
-      }
-      hideTimerRef.current = window.setTimeout(() => {
-        setShowControls(false);
-        setOpenMenu('none');
-      }, 3200);
-    },
-    []
-  );
+  const scheduleHideControls = useCallback((playingState: boolean) => {
+    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    if (!playingState) {
+      setShowControls(true);
+      return;
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      setShowControls(false);
+      setOpenMenu('none');
+    }, 3200);
+  }, []);
 
   useEffect(() => {
     scheduleHideControls(isPlaying);
@@ -153,7 +241,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || isLocked) return;
     setOpenMenu('none');
     if (v.paused) {
       void v.play().catch(() => {});
@@ -161,27 +249,37 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
       v.pause();
     }
     revealControls();
-  }, [revealControls]);
+  }, [isLocked, revealControls]);
 
   const seekBy = useCallback(
     (delta: number) => {
       const v = videoRef.current;
-      if (!v) return;
+      if (!v || isLocked) return;
       const target = Math.max(0, Math.min(v.duration || duration || 0, v.currentTime + delta));
       v.currentTime = target;
       setCurrentTime(target);
-      setSeekFeedback(delta < 0 ? 'back' : 'forward');
-      window.setTimeout(() => setSeekFeedback(null), 550);
+      saveVideoPosition(videoUrl, target, v.duration || duration || 0);
+      setSeekFeedback((prev) => ({
+        dir: delta < 0 ? 'back' : 'forward',
+        amount:
+          prev && prev.dir === (delta < 0 ? 'back' : 'forward')
+            ? prev.amount + Math.abs(delta)
+            : Math.abs(delta),
+      }));
+      if (seekFeedbackTimerRef.current) window.clearTimeout(seekFeedbackTimerRef.current);
+      seekFeedbackTimerRef.current = window.setTimeout(() => setSeekFeedback(null), 650);
       revealControls();
     },
-    [duration, revealControls]
+    [duration, isLocked, revealControls, videoUrl]
   );
 
   const handleScrub = (val: number) => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || isLocked) return;
     v.currentTime = val;
     setCurrentTime(val);
+    const pct = duration > 0 ? Math.min(96, Math.max(4, (val / duration) * 100)) : 0;
+    setScrubPreview({ time: val, pct });
     revealControls();
   };
 
@@ -194,7 +292,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
   };
 
   const handleSelectQuality = (nextQ: VideoQualityOption) => {
-    if (nextQ === quality) {
+    if (nextQ === quality && !fallbackToRaw) {
       setOpenMenu('none');
       return;
     }
@@ -203,6 +301,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
       pendingSeekTimeRef.current = v.currentTime;
       shouldResumeAfterSwitchRef.current = !v.paused;
     }
+    setFallbackToRaw(false);
     setQuality(nextQ);
     setOpenMenu('none');
     setIsBuffering(true);
@@ -233,6 +332,27 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
     revealControls();
   };
 
+  const togglePictureInPicture = async () => {
+    const v = videoRef.current as (HTMLVideoElement & {
+      requestPictureInPicture?: () => Promise<unknown>;
+    }) | null;
+    if (!v) return;
+    try {
+      const doc = document as Document & {
+        pictureInPictureElement?: Element | null;
+        exitPictureInPicture?: () => Promise<void>;
+      };
+      if (doc.pictureInPictureElement && doc.exitPictureInPicture) {
+        await doc.exitPictureInPicture();
+      } else if (v.requestPictureInPicture) {
+        await v.requestPictureInPicture();
+      }
+    } catch {
+      // ignore if unsupported in WebView
+    }
+    revealControls();
+  };
+
   const toggleFullscreen = async () => {
     const el = containerRef.current;
     if (!el) return;
@@ -243,12 +363,18 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
         if (el.requestFullscreen) {
           await el.requestFullscreen();
         }
+        const ori = screen.orientation as ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        };
+        await ori?.lock?.('landscape');
       } catch {
-        // Fallback: fixed full-viewport cinema overlay stays active via isExpanded
+        // Portal overlay covers viewport reliably even if native fullscreen or orientation lock is restricted
       }
     } else {
       setIsExpanded(false);
       try {
+        const ori = screen.orientation as ScreenOrientation & { unlock?: () => void };
+        ori?.unlock?.();
         if (document.fullscreenElement && document.exitFullscreen) {
           await document.exitFullscreen();
         }
@@ -259,8 +385,12 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
     revealControls();
   };
 
-  // Double-tap left/right to seek 10s, single-tap to toggle controls/play
+  // Double-tap left/right to seek 10s, single-tap to toggle controls
   const handleVideoSurfacePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isLocked) {
+      revealControls();
+      return;
+    }
     if (openMenu !== 'none') {
       setOpenMenu('none');
       return;
@@ -274,7 +404,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
     if (
       zone !== 'center' &&
       lastTapRef.current.zone === zone &&
-      now - lastTapRef.current.time < 300
+      now - lastTapRef.current.time < 320
     ) {
       if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
       lastTapRef.current = { time: 0, zone: 'center' };
@@ -290,7 +420,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
         if (next) scheduleHideControls(isPlaying);
         return next;
       });
-    }, 220);
+    }, 200);
   };
 
   // Desktop keyboard shortcuts when player has focus
@@ -316,8 +446,9 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
+  const hudVisible = showControls || !isPlaying;
 
-  return (
+  const playerNode = (
     <div
       ref={containerRef}
       tabIndex={0}
@@ -325,7 +456,7 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
       onContextMenu={(e) => e.preventDefault()}
       className={`relative select-none bg-[#0B090C] overflow-hidden outline-none group ${
         isExpanded
-          ? 'fixed inset-0 z-50 w-screen h-screen flex items-center justify-center'
+          ? 'fixed inset-0 z-[100] w-screen h-[100dvh] flex items-center justify-center'
           : 'w-full aspect-video max-h-[460px]'
       }`}
     >
@@ -340,7 +471,6 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
             playsInline
             preload="metadata"
             controlsList="nodownload"
-            disablePictureInPicture
             onLoadStart={() => {
               setIsBuffering(true);
               setHasError(false);
@@ -348,12 +478,18 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
             onLoadedMetadata={() => {
               const v = videoRef.current;
               if (!v) return;
-              setDuration(v.duration || 0);
+              const dur = v.duration || 0;
+              setDuration(dur);
               v.playbackRate = playbackRate;
               v.volume = volume;
               v.muted = isMuted;
               if (pendingSeekTimeRef.current !== null) {
-                v.currentTime = pendingSeekTimeRef.current;
+                const safePos =
+                  dur > 0 ? Math.min(pendingSeekTimeRef.current, Math.max(0, dur - 2)) : pendingSeekTimeRef.current;
+                if (safePos > 0) {
+                  v.currentTime = safePos;
+                  setCurrentTime(safePos);
+                }
                 pendingSeekTimeRef.current = null;
                 if (shouldResumeAfterSwitchRef.current) {
                   shouldResumeAfterSwitchRef.current = false;
@@ -368,7 +504,11 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
               setIsPlaying(true);
             }}
             onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
+            onPause={() => {
+              setIsPlaying(false);
+              const v = videoRef.current;
+              if (v) saveVideoPosition(videoUrl, v.currentTime, v.duration || duration);
+            }}
             onTimeUpdate={() => {
               const v = videoRef.current;
               if (!v) return;
@@ -376,13 +516,26 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
               if (v.buffered.length > 0) {
                 setBufferedEnd(v.buffered.end(v.buffered.length - 1));
               }
+              const floored = Math.floor(v.currentTime);
+              if (floored > 0 && Math.abs(floored - lastSavedSecRef.current) >= 4) {
+                lastSavedSecRef.current = floored;
+                saveVideoPosition(videoUrl, v.currentTime, v.duration || duration);
+              }
             }}
             onEnded={() => {
               setIsPlaying(false);
               setShowControls(true);
+              saveVideoPosition(videoUrl, duration || 1, duration || 1);
               onEnded?.();
             }}
             onError={() => {
+              if (!fallbackToRaw && effectiveVideoSrc !== media.url) {
+                pendingSeekTimeRef.current = videoRef.current?.currentTime || currentTime || null;
+                shouldResumeAfterSwitchRef.current = isPlaying;
+                setFallbackToRaw(true);
+                setQuality('auto');
+                return;
+              }
               setIsBuffering(false);
               setIsPlaying(false);
               setHasError(true);
@@ -403,21 +556,41 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
             </div>
           )}
 
+          {/* Resumed Position Pill */}
+          {resumedFromSec !== null && resumedFromSec > 4 && !hasError && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1 rounded-full bg-black/80 border border-[#D4A017]/50 text-white text-[11px] font-semibold shadow-lg">
+              <span>Resumed {formatTime(resumedFromSec)}</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const v = videoRef.current;
+                  if (v) v.currentTime = 0;
+                  setCurrentTime(0);
+                  setResumedFromSec(null);
+                }}
+                className="text-[#D4A017] hover:underline font-bold"
+              >
+                Start Over
+              </button>
+            </div>
+          )}
+
           {/* Double-Tap Seek Ripple Feedback */}
           {seekFeedback && (
             <div
-              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-20 px-4 py-2.5 rounded-full bg-black/75 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 shadow-xl ${
-                seekFeedback === 'back' ? 'left-8' : 'right-8'
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-20 px-4 py-2.5 rounded-full bg-black/80 border border-[#D4A017]/40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xl ${
+                seekFeedback.dir === 'back' ? 'left-6 sm:left-10' : 'right-6 sm:right-10'
               }`}
             >
-              {seekFeedback === 'back' ? (
+              {seekFeedback.dir === 'back' ? (
                 <>
                   <RotateCcw className="w-4 h-4 text-[#D4A017]" />
-                  -10 sec
+                  -{seekFeedback.amount} sec
                 </>
               ) : (
                 <>
-                  +10 sec
+                  +{seekFeedback.amount} sec
                   <RotateCw className="w-4 h-4 text-[#D4A017]" />
                 </>
               )}
@@ -431,289 +604,427 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
             </div>
           )}
 
-          {/* Error Recovery Overlay */}
-          {hasError && (
-            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center p-5 text-center bg-black/85 text-white space-y-3">
-              <AlertCircle className="w-9 h-9 text-amber-400" />
-              <p className="text-sm font-bold">Unable to stream video right now</p>
-              <p className="text-xs text-white/70 max-w-xs">
-                Check your internet connection or try switching quality to Auto (HD).
-              </p>
+          {/* Screen Locked Minimal Unlock Pill */}
+          {isLocked && hudVisible && !hasError && (
+            <div className="absolute top-3 left-3 z-30">
               <button
                 type="button"
-                onClick={() => {
-                  setHasError(false);
-                  setQuality('auto');
-                  const v = videoRef.current;
-                  if (v) {
-                    v.load();
-                    void v.play().catch(() => {});
-                  }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsLocked(false);
+                  revealControls();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-full bg-black/80 border border-[#D4A017]/60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-lg"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Retry Playback
+                <Unlock className="w-3.5 h-3.5 text-[#D4A017]" />
+                Tap to Unlock Controls
               </button>
             </div>
           )}
 
+          {/* Error Recovery Overlay */}
+          {hasError && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center p-5 text-center bg-black/88 text-white space-y-3">
+              <AlertCircle className="w-9 h-9 text-amber-400" />
+              <p className="text-sm font-bold">Unable to stream video inside player</p>
+              <p className="text-xs text-white/75 max-w-xs">
+                Check internet connection, retry playback, or open the video in external browser.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasError(false);
+                    setFallbackToRaw(false);
+                    setQuality('auto');
+                    const v = videoRef.current;
+                    if (v) {
+                      v.load();
+                      void v.play().catch(() => {});
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Retry Playback
+                </button>
+                <button
+                  type="button"
+                  onClick={() => launchUrlInExternalChrome(media.url)}
+                  className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open in Browser
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Cinema HUD Controls Overlay */}
-          <div
-            className={`absolute inset-0 z-20 flex flex-col justify-between transition-opacity duration-200 pointer-events-none ${
-              showControls || !isPlaying ? 'opacity-100' : 'opacity-0'
-            }`}
-          >
-            {/* Top Bar */}
-            <div className="bg-gradient-to-b from-black/80 via-black/35 to-transparent px-3.5 pt-3 pb-6 flex items-start justify-between gap-2 pointer-events-auto">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded bg-[#A50050] text-white text-[9.5px] font-bold uppercase tracking-wider">
-                    IFDA Studio HD
-                  </span>
-                  {subtitle && (
-                    <span className="text-[11px] text-[#F8DDEB] font-medium truncate">
-                      {subtitle}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs sm:text-sm font-bold text-white truncate mt-1 drop-shadow">
-                  {title}
-                </p>
-              </div>
-            </div>
-
-            {/* Center Play / Seek Buttons */}
-            <div className="flex items-center justify-center gap-6 sm:gap-10 pointer-events-auto">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(-10);
-                }}
-                aria-label="Rewind 10 seconds"
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex flex-col items-center justify-center transition active:scale-90"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span className="text-[8px] font-bold leading-none mt-0.5">10</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlay();
-                }}
-                aria-label={isPlaying ? 'Pause video' : 'Play video'}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#A50050] hover:bg-[#840040] border-2 border-[#D4A017]/80 text-white flex items-center justify-center shadow-[0_8px_24px_rgba(165,0,80,0.55)] transition active:scale-95"
-              >
-                {isPlaying ? (
-                  <Pause className="w-6 h-6 sm:w-7 sm:h-7 fill-white" />
-                ) : (
-                  <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-white ml-0.5" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(10);
-                }}
-                aria-label="Forward 10 seconds"
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex flex-col items-center justify-center transition active:scale-90"
-              >
-                <RotateCw className="w-4 h-4" />
-                <span className="text-[8px] font-bold leading-none mt-0.5">10</span>
-              </button>
-            </div>
-
-            {/* Bottom Control Dock */}
+          {!isLocked && (
             <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3.5 pt-6 pb-2.5 space-y-2 pointer-events-auto"
+              className={`absolute inset-0 z-20 flex flex-col justify-between transition-opacity duration-200 pointer-events-none ${
+                hudVisible ? 'opacity-100' : 'opacity-0'
+              }`}
             >
-              {/* Timeline Scrubber */}
-              <div className="relative h-5 flex items-center group/bar">
-                <div className="w-full h-1.5 rounded-full bg-white/25 overflow-hidden relative">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-white/40 rounded-full"
-                    style={{ width: `${bufferedPct}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 left-0 bg-[#A50050] rounded-full"
-                    style={{ width: `${progressPct}%` }}
-                  />
+              {/* Top Bar */}
+              <div
+                className={`bg-gradient-to-b from-black/85 via-black/40 to-transparent px-3.5 pt-3 pb-6 flex items-start justify-between gap-2 ${
+                  hudVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded bg-[#A50050] text-white text-[9.5px] font-bold uppercase tracking-wider shrink-0">
+                      IFDA Studio HD
+                    </span>
+                    {subtitle && (
+                      <span className="text-[11px] text-[#F8DDEB] font-medium truncate">
+                        {subtitle}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-white truncate mt-1 drop-shadow">
+                    {title}
+                  </p>
                 </div>
-                <div
-                  className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-[#D4A017] border-2 border-white shadow -translate-x-1/2"
-                  style={{ left: `${progressPct}%` }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, duration)}
-                  step={0.1}
-                  value={Math.min(currentTime, Math.max(1, duration))}
-                  onChange={(e) => handleScrub(Number(e.target.value))}
-                  aria-label="Seek video timeline"
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsLocked(true);
+                    setOpenMenu('none');
+                  }}
+                  aria-label="Lock player controls"
+                  title="Lock screen controls"
+                  className="p-1.5 rounded-lg bg-black/45 hover:bg-black/75 border border-white/15 text-white/90 shrink-0"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                </button>
               </div>
 
-              {/* Control Buttons Row */}
-              <div className="flex items-center justify-between gap-2 text-white">
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              {/* Center Play / Seek / Prev / Next Buttons */}
+              <div
+                className={`flex items-center justify-center gap-4 sm:gap-8 ${
+                  hudVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+              >
+                {onPrev && (
                   <button
                     type="button"
-                    onClick={togglePlay}
-                    aria-label={isPlaying ? 'Pause' : 'Play'}
-                    className="p-1 hover:text-[#D4A017] transition"
+                    disabled={!hasPrev}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPrev();
+                    }}
+                    aria-label="Previous lecture"
+                    className="w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition active:scale-90"
                   >
-                    {isPlaying ? (
-                      <Pause className="w-4 h-4 fill-current" />
-                    ) : (
-                      <Play className="w-4 h-4 fill-current" />
-                    )}
+                    <ChevronLeft className="w-5 h-5" />
                   </button>
+                )}
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                      aria-label={isMuted ? 'Unmute' : 'Mute'}
-                      className="p-1 hover:text-[#D4A017] transition"
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekBy(-10);
+                  }}
+                  aria-label="Rewind 10 seconds"
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex flex-col items-center justify-center transition active:scale-90"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span className="text-[8px] font-bold leading-none mt-0.5">10</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePlay();
+                  }}
+                  aria-label={isPlaying ? 'Pause video' : 'Play video'}
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#A50050] hover:bg-[#840040] border-2 border-[#D4A017]/80 text-white flex items-center justify-center shadow-[0_8px_24px_rgba(165,0,80,0.55)] transition active:scale-95"
+                >
+                  {isPlaying ? (
+                    <Pause className="w-6 h-6 sm:w-7 sm:h-7 fill-white" />
+                  ) : (
+                    <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-white ml-0.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekBy(10);
+                  }}
+                  aria-label="Forward 10 seconds"
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex flex-col items-center justify-center transition active:scale-90"
+                >
+                  <RotateCw className="w-4 h-4" />
+                  <span className="text-[8px] font-bold leading-none mt-0.5">10</span>
+                </button>
+
+                {onNext && (
+                  <button
+                    type="button"
+                    disabled={!hasNext}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNext();
+                    }}
+                    aria-label="Next lecture"
+                    className="w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition active:scale-90"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Bottom Control Dock */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`bg-gradient-to-t from-black/92 via-black/68 to-transparent px-3.5 pt-6 pb-2.5 space-y-2 ${
+                  hudVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+              >
+                {/* Timeline Scrubber with Time Preview Tooltip */}
+                <div className="relative h-6 flex items-center group/bar">
+                  {scrubPreview && (
+                    <div
+                      className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded bg-[#181418] border border-[#D4A017]/60 text-white text-[10px] font-mono font-bold shadow-lg"
+                      style={{ left: `${scrubPreview.pct}%` }}
                     >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX className="w-4 h-4" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </button>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={isMuted ? 0 : volume}
-                      onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                      aria-label="Volume"
-                      className="hidden sm:block w-16 accent-[#D4A017] cursor-pointer h-1"
+                      {formatTime(scrubPreview.time)}
+                    </div>
+                  )}
+                  <div className="w-full h-1.5 group-hover/bar:h-2 transition-all rounded-full bg-white/25 overflow-hidden relative">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-white/40 rounded-full"
+                      style={{ width: `${bufferedPct}%` }}
+                    />
+                    <div
+                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#A50050] to-[#D4A017] rounded-full"
+                      style={{ width: `${progressPct}%` }}
                     />
                   </div>
-
-                  <span className="text-[11px] font-mono text-white/90 tabular-nums whitespace-nowrap">
-                    {formatTime(currentTime)} <span className="text-white/45">/</span>{' '}
-                    {formatTime(duration)}
-                  </span>
+                  <div
+                    className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-[#D4A017] border-2 border-white shadow -translate-x-1/2"
+                    style={{ left: `${progressPct}%` }}
+                  />
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, duration)}
+                    step={0.1}
+                    value={Math.min(currentTime, Math.max(1, duration))}
+                    onChange={(e) => handleScrub(Number(e.target.value))}
+                    onPointerUp={() => setScrubPreview(null)}
+                    onMouseUp={() => setScrubPreview(null)}
+                    onTouchEnd={() => setScrubPreview(null)}
+                    aria-label="Seek video timeline"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
                 </div>
 
-                {/* Right: Speed, Quality, Fullscreen */}
-                <div className="flex items-center gap-1.5 relative">
-                  {/* Playback Speed */}
-                  <div className="relative">
+                {/* Control Buttons Row */}
+                <div className="flex items-center justify-between gap-2 text-white">
+                  <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
                     <button
                       type="button"
-                      onClick={() => setOpenMenu((m) => (m === 'speed' ? 'none' : 'speed'))}
-                      className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-mono font-bold transition"
+                      onClick={togglePlay}
+                      aria-label={isPlaying ? 'Pause' : 'Play'}
+                      className="p-1 hover:text-[#D4A017] transition"
                     >
-                      {playbackRate}x
+                      {isPlaying ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current" />
+                      )}
                     </button>
-                    {openMenu === 'speed' && (
-                      <div className="absolute bottom-9 right-0 bg-[#181418] border border-white/15 rounded-xl p-1.5 shadow-2xl min-w-[92px] space-y-0.5 z-40">
-                        <p className="px-2 py-1 text-[10px] font-bold uppercase text-white/50">
-                          Speed
-                        </p>
-                        {SPEEDS.map((spd) => (
-                          <button
-                            key={spd}
-                            type="button"
-                            onClick={() => handleSelectSpeed(spd)}
-                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono flex items-center justify-between ${
-                              playbackRate === spd
-                                ? 'bg-[#A50050] text-white font-bold'
-                                : 'text-white/85 hover:bg-white/10'
-                            }`}
-                          >
-                            <span>{spd}x</span>
-                            {spd === 1 && <span className="text-[9px] opacity-75">Normal</span>}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={toggleMute}
+                        aria-label={isMuted ? 'Unmute' : 'Mute'}
+                        className="p-1 hover:text-[#D4A017] transition"
+                      >
+                        {isMuted || volume === 0 ? (
+                          <VolumeX className="w-4 h-4" />
+                        ) : (
+                          <Volume2 className="w-4 h-4" />
+                        )}
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={isMuted ? 0 : volume}
+                        onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                        aria-label="Volume"
+                        className="hidden sm:block w-16 accent-[#D4A017] cursor-pointer h-1"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowRemaining((r) => !r)}
+                      title="Tap to toggle remaining time"
+                      className="text-[11px] font-mono text-white/95 tabular-nums whitespace-nowrap hover:text-[#D4A017] transition"
+                    >
+                      {formatTime(currentTime)} <span className="text-white/45">/</span>{' '}
+                      {showRemaining && duration > 0
+                        ? `-${formatTime(Math.max(0, duration - currentTime))}`
+                        : formatTime(duration)}
+                    </button>
                   </div>
 
-                  {/* Quality Switcher (Cloudinary Adaptive) */}
-                  {supportsQualitySwitch && (
+                  {/* Right: Speed, Quality, PiP, Fullscreen */}
+                  <div className="flex items-center gap-1.5 relative">
+                    {/* Playback Speed */}
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setOpenMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
-                        className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                        onClick={() => setOpenMenu((m) => (m === 'speed' ? 'none' : 'speed'))}
+                        className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-mono font-bold transition"
                       >
-                        <Settings className="w-3 h-3" />
-                        <span>{quality === 'auto' ? 'HD' : quality}</span>
+                        {playbackRate}x
                       </button>
-                      {openMenu === 'quality' && (
-                        <div className="absolute bottom-9 right-0 bg-[#181418] border border-white/15 rounded-xl p-1.5 shadow-2xl min-w-[138px] space-y-0.5 z-40">
+                      {openMenu === 'speed' && (
+                        <div className="absolute bottom-9 right-0 bg-[#181418] border border-white/15 rounded-xl p-1.5 shadow-2xl min-w-[96px] space-y-0.5 z-40">
                           <p className="px-2 py-1 text-[10px] font-bold uppercase text-white/50">
-                            Video Quality
+                            Speed
                           </p>
-                          {QUALITIES.map((q) => (
+                          {SPEEDS.map((spd) => (
                             <button
-                              key={q.id}
+                              key={spd}
                               type="button"
-                              onClick={() => handleSelectQuality(q.id)}
-                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
-                                quality === q.id
+                              onClick={() => handleSelectSpeed(spd)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono flex items-center justify-between ${
+                                playbackRate === spd
                                   ? 'bg-[#A50050] text-white font-bold'
                                   : 'text-white/85 hover:bg-white/10'
                               }`}
                             >
-                              {q.label}
+                              <span>{spd}x</span>
+                              {spd === 1 && <span className="text-[9px] opacity-75">Normal</span>}
                             </button>
                           ))}
                         </div>
                       )}
                     </div>
-                  )}
 
-                  {/* Fullscreen Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => void toggleFullscreen()}
-                    aria-label={isExpanded ? 'Exit fullscreen' : 'Fullscreen'}
-                    className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
-                  >
-                    {isExpanded ? (
-                      <Minimize className="w-4 h-4" />
-                    ) : (
-                      <Maximize className="w-4 h-4" />
+                    {/* Quality Switcher (Cloudinary Adaptive) */}
+                    {supportsQualitySwitch && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setOpenMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
+                          className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                        >
+                          <Settings className="w-3 h-3" />
+                          <span>{quality === 'auto' ? 'HD' : quality}</span>
+                        </button>
+                        {openMenu === 'quality' && (
+                          <div className="absolute bottom-9 right-0 bg-[#181418] border border-white/15 rounded-xl p-1.5 shadow-2xl min-w-[144px] space-y-0.5 z-40">
+                            <p className="px-2 py-1 text-[10px] font-bold uppercase text-white/50">
+                              Video Quality
+                            </p>
+                            {QUALITIES.map((q) => (
+                              <button
+                                key={q.id}
+                                type="button"
+                                onClick={() => handleSelectQuality(q.id)}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
+                                  quality === q.id
+                                    ? 'bg-[#A50050] text-white font-bold'
+                                    : 'text-white/85 hover:bg-white/10'
+                                }`}
+                              >
+                                {q.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </button>
+
+                    {/* Picture-in-Picture */}
+                    {supportsPiP && (
+                      <button
+                        type="button"
+                        onClick={() => void togglePictureInPicture()}
+                        aria-label="Picture-in-Picture"
+                        className="hidden sm:inline-flex p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
+                      >
+                        <PictureInPicture2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    {/* Fullscreen Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => void toggleFullscreen()}
+                      aria-label={isExpanded ? 'Exit fullscreen' : 'Fullscreen'}
+                      className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
+                    >
+                      {isExpanded ? (
+                        <Minimize className="w-4 h-4" />
+                      ) : (
+                        <Maximize className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )}
         </>
       )}
 
       {/* 2. YOUTUBE / VIMEO / GOOGLE DRIVE EMBED */}
       {(media?.kind === 'youtube' || media?.kind === 'embed') && media.embedUrl && (
-        <div className="relative w-full h-full">
-          <iframe
-            key={media.embedUrl}
-            src={media.embedUrl}
-            title={title}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-          {watermarkText && (
-            <div className="pointer-events-none absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/60 border border-white/15 text-[10px] font-mono text-white/75">
-              {watermarkText}
+        <div className="relative w-full h-full flex flex-col">
+          <div className="relative flex-1 w-full">
+            <iframe
+              key={media.embedUrl}
+              src={media.embedUrl}
+              title={title}
+              className="w-full h-full border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+            {watermarkText && (
+              <div className="pointer-events-none absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/60 border border-white/15 text-[10px] font-mono text-white/75">
+                {watermarkText}
+              </div>
+            )}
+          </div>
+          <div className="bg-[#120D11] border-t border-white/10 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-white/85">
+            <span className="truncate font-medium">{title}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => launchUrlInExternalChrome(media.url)}
+                className="px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-[10.5px] font-semibold inline-flex items-center gap-1"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Open External
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={isExpanded ? 'Exit fullscreen' : 'Fullscreen'}
+                className="p-1 rounded-md bg-white/10 hover:bg-white/20"
+              >
+                {isExpanded ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -735,15 +1046,14 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
               {media.kind === 'zoom' ? 'Zoom Cloud Recording' : 'Recorded Lecture Link'}
             </p>
             <h2 className="text-base sm:text-lg font-bold leading-snug">{title}</h2>
-            <a
-              href={media.url}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => launchUrlInExternalChrome(media.url)}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs sm:text-sm font-semibold shadow-lg transition"
             >
               <ExternalLink className="w-4 h-4" />
               {media.kind === 'zoom' ? 'Watch Zoom Recording' : 'Open Recorded Video'}
-            </a>
+            </button>
           </div>
         </div>
       )}
@@ -770,4 +1080,15 @@ export const ProfessionalVideoPlayer: React.FC<ProfessionalVideoPlayerProps> = (
       )}
     </div>
   );
+
+  if (isExpanded && typeof document !== 'undefined') {
+    return (
+      <>
+        <div className="w-full aspect-video max-h-[460px] bg-black" />
+        {createPortal(playerNode, document.body)}
+      </>
+    );
+  }
+
+  return playerNode;
 };

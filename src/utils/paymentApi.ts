@@ -29,29 +29,101 @@ export interface IfdaServerPaymentRecord {
 }
 
 export const DEFAULT_IFDA_PAYMENT_SERVER = 'https://jaiambey.shop';
+export const DEFAULT_IFDA_PAYMENT_DISPLAY_NAME = 'IFDA – Institute of Fashion Design & Art';
 
-export function getPaymentServerBaseUrl(): string {
-  const configured = String(
-    import.meta.env.VITE_PAYMENT_SERVER_URL || DEFAULT_IFDA_PAYMENT_SERVER
-  ).trim();
-  return (configured || DEFAULT_IFDA_PAYMENT_SERVER).replace(/\/+$/, '');
+export type ActiveGatewayProvider = 'razorpay' | 'phonepe' | 'upi-only';
+
+export interface RuntimePaymentGatewayConfig {
+  serverUrl: string;
+  provider: ActiveGatewayProvider;
+  displayName: string;
+  onlineEnabled: boolean;
 }
 
-export async function checkIfdaPaymentGateway(): Promise<{
+let runtimeGatewayConfig: RuntimePaymentGatewayConfig = {
+  serverUrl: '',
+  provider: 'razorpay',
+  displayName: DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
+  onlineEnabled: true,
+};
+
+export function sanitizePaymentServerUrl(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/\/+$/, '');
+  }
+  return `https://${trimmed.replace(/^\/+/, '')}`.replace(/\/+$/, '');
+}
+
+export function setRuntimePaymentGatewayConfig(cfg: Partial<RuntimePaymentGatewayConfig>): void {
+  runtimeGatewayConfig = {
+    serverUrl:
+      cfg.serverUrl !== undefined
+        ? sanitizePaymentServerUrl(cfg.serverUrl)
+        : runtimeGatewayConfig.serverUrl,
+    provider:
+      cfg.provider === 'phonepe' || cfg.provider === 'upi-only' || cfg.provider === 'razorpay'
+        ? cfg.provider
+        : runtimeGatewayConfig.provider,
+    displayName:
+      cfg.displayName !== undefined
+        ? String(cfg.displayName || '').trim() || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME
+        : runtimeGatewayConfig.displayName,
+    onlineEnabled:
+      cfg.onlineEnabled !== undefined ? Boolean(cfg.onlineEnabled) : runtimeGatewayConfig.onlineEnabled,
+  };
+}
+
+export function getRuntimePaymentGatewayConfig(): RuntimePaymentGatewayConfig {
+  return {
+    ...runtimeGatewayConfig,
+    serverUrl: getPaymentServerBaseUrl(),
+  };
+}
+
+export function getGatewayProviderLabel(provider?: ActiveGatewayProvider): string {
+  const active = provider || runtimeGatewayConfig.provider;
+  if (active === 'phonepe') return 'PhonePe / UPI';
+  if (active === 'upi-only') return 'UPI QR';
+  return 'Razorpay / UPI';
+}
+
+export function getPaymentServerBaseUrl(overrideUrl?: string): string {
+  const override = sanitizePaymentServerUrl(overrideUrl);
+  if (override) return override;
+  if (runtimeGatewayConfig.serverUrl) return runtimeGatewayConfig.serverUrl;
+  const configured = sanitizePaymentServerUrl(
+    String(import.meta.env.VITE_PAYMENT_SERVER_URL || DEFAULT_IFDA_PAYMENT_SERVER)
+  );
+  return configured || DEFAULT_IFDA_PAYMENT_SERVER;
+}
+
+export async function checkIfdaPaymentGateway(overrideUrl?: string): Promise<{
   reachable: boolean;
   razorpayConfigured: boolean;
+  phonepeConfigured: boolean;
+  serverUrl: string;
 }> {
-  const base = getPaymentServerBaseUrl();
+  const base = getPaymentServerBaseUrl(overrideUrl);
   try {
-    const res = await fetch(`${base}/api/ifda/health`, { method: 'GET' });
-    if (!res.ok) return { reachable: false, razorpayConfigured: false };
-    const data = (await res.json()) as { ok?: boolean; razorpayConfigured?: boolean };
+    const res = await fetch(`${base}/api/ifda/health`, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) {
+      return { reachable: false, razorpayConfigured: false, phonepeConfigured: false, serverUrl: base };
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      razorpayConfigured?: boolean;
+      phonepeConfigured?: boolean;
+    };
     return {
       reachable: Boolean(data.ok),
       razorpayConfigured: Boolean(data.razorpayConfigured),
+      phonepeConfigured: Boolean(data.phonepeConfigured),
+      serverUrl: base,
     };
   } catch {
-    return { reachable: false, razorpayConfigured: false };
+    return { reachable: false, razorpayConfigured: false, phonepeConfigured: false, serverUrl: base };
   }
 }
 
@@ -75,6 +147,8 @@ export interface PendingChromePaymentState {
   amount: number;
   itemTitle: string;
   paymentType: IfdaPaymentType;
+  gatewayLabel: string;
+  displayName: string;
   checking: boolean;
   lastError: string;
 }
@@ -118,6 +192,14 @@ export function buildIfdaChromePayUrl(input: OpenIfdaCheckoutInput, orderRef: st
   params.set('amount', String(Math.max(1, Math.round(Number(input.amount) || 0))));
   params.set('paymentType', input.paymentType);
   params.set('itemTitle', String(input.itemTitle || 'IFDA Institute Fee').slice(0, 100));
+  params.set(
+    'gateway',
+    runtimeGatewayConfig.provider === 'phonepe' ? 'phonepe' : 'razorpay'
+  );
+  params.set(
+    'brandName',
+    (runtimeGatewayConfig.displayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME).slice(0, 100)
+  );
   if (input.itemId) params.set('itemId', input.itemId.slice(0, 80));
   if (input.courseId) params.set('courseId', input.courseId.slice(0, 80));
   if (input.installmentNumber) {
@@ -193,6 +275,12 @@ export async function pollIfdaPaymentStatus(orderRef: string): Promise<IfdaServe
 export function openIfdaRazorpayCheckout(
   input: OpenIfdaCheckoutInput
 ): Promise<IfdaServerPaymentRecord> {
+  if (!runtimeGatewayConfig.onlineEnabled || runtimeGatewayConfig.provider === 'upi-only') {
+    return Promise.reject(
+      new Error('Online Chrome checkout is paused by Admin. Please use UPI QR / UTR payment below.')
+    );
+  }
+
   // Cancel any stale pending wait before starting a fresh one
   activeCancelFn?.();
 
@@ -274,6 +362,8 @@ export function openIfdaRazorpayCheckout(
       amount: Math.max(1, Math.round(Number(input.amount) || 0)),
       itemTitle: input.itemTitle,
       paymentType: input.paymentType,
+      gatewayLabel: getGatewayProviderLabel(),
+      displayName: runtimeGatewayConfig.displayName || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
       checking: false,
       lastError: '',
     });
