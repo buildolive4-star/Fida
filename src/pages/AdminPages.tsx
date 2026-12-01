@@ -94,8 +94,15 @@ export const AdminGatePage: React.FC = () => {
 
   const [mode, setMode] = useState<'main' | 'co'>('main');
   const [mainPass, setMainPass] = useState('');
+  const [mainConfirmPass, setMainConfirmPass] = useState('');
   const [showMainPass, setShowMainPass] = useState(false);
-  const [mainFirstTime, setMainFirstTime] = useState(false);
+  const [mainFirstTime, setMainFirstTime] = useState(() => {
+    try {
+      return localStorage.getItem('ifda_main_admin_setup_done') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [coName, setCoName] = useState('');
   const [coPass, setCoPass] = useState('');
   const [showCoPass, setShowCoPass] = useState(false);
@@ -144,12 +151,26 @@ export const AdminGatePage: React.FC = () => {
     setError('');
     setInfoMsg('');
     setNeedsEnable(false);
+    if (mainFirstTime) {
+      if (mainPass.length < 6) {
+        setError('Naya password kam se kam 6 characters ka hona chahiye.');
+        return;
+      }
+      if (mainPass !== mainConfirmPass) {
+        setError('Dono password match nahi kar rahe. Kripya dubara check karein.');
+        return;
+      }
+    }
     setBusy(true);
     const res = await loginMainAdminWithPassword(mainPass, mainFirstTime);
     setBusy(false);
     if (!res.ok) {
       setError(res.error || 'Main Admin sign-in failed.');
       if (res.needsProviderEnable) setNeedsEnable(true);
+      if (mainFirstTime && res.error?.includes('pehle se ban chuka hai')) {
+        setMainFirstTime(false);
+        setMainConfirmPass('');
+      }
     }
   };
 
@@ -278,14 +299,50 @@ export const AdminGatePage: React.FC = () => {
 
         {mode === 'main' ? (
           <form onSubmit={handleMainPasswordLogin} className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-1">
-              <p className="text-[11px] font-semibold text-[#666]">Authorized Main Admin Email</p>
-              <p className="text-xs font-mono font-bold text-[#A50050]">{MAIN_ADMIN_EMAIL}</p>
+            <div className="p-3.5 rounded-xl bg-[#FAF7F9] border border-black/[0.06] space-y-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[#666]">Authorized Main Admin Email</p>
+                <p className="text-xs font-mono font-bold text-[#A50050]">{MAIN_ADMIN_EMAIL}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-white border border-black/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMainFirstTime(false);
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className={`py-1.5 rounded-md text-[11px] font-semibold transition ${
+                    !mainFirstTime ? 'bg-[#181818] text-white' : 'text-[#555]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMainFirstTime(true);
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className={`py-1.5 rounded-md text-[11px] font-semibold transition ${
+                    mainFirstTime ? 'bg-[#A50050] text-white' : 'text-[#555]'
+                  }`}
+                >
+                  First-Time Setup
+                </button>
+              </div>
             </div>
+
+            {mainFirstTime && (
+              <p className="text-[11px] text-[#555] bg-[#FFF6FA] border border-[#A50050]/20 rounded-xl px-3 py-2">
+                Pehli baar login kar rahe hain? <span className="font-bold text-[#A50050]">{MAIN_ADMIN_EMAIL}</span> ke liye apna naya Main Admin password yahan set karein.
+              </p>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-[#181818] mb-1">
-                {mainFirstTime ? 'Create Main Admin Password *' : 'Main Admin Password *'}
+                {mainFirstTime ? 'Create New Main Admin Password *' : 'Main Admin Password *'}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -310,6 +367,27 @@ export const AdminGatePage: React.FC = () => {
               </div>
             </div>
 
+            {mainFirstTime && (
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1">
+                  Confirm New Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showMainPass ? 'text' : 'password'}
+                    value={mainConfirmPass}
+                    onChange={(e) => setMainConfirmPass(e.target.value)}
+                    placeholder="Re-enter new password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                  />
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={busy}
@@ -319,7 +397,7 @@ export const AdminGatePage: React.FC = () => {
               {busy
                 ? 'Verifying...'
                 : mainFirstTime
-                ? 'Set Password & Open Admin Panel'
+                ? 'Create Password & Open Admin Panel'
                 : 'Sign In as Main Admin'}
             </button>
 
@@ -328,6 +406,7 @@ export const AdminGatePage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setMainFirstTime(!mainFirstTime);
+                  setMainConfirmPass('');
                   setError('');
                 }}
                 className="font-semibold text-[#A50050] hover:underline"

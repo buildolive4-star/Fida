@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const FIREBASE_PROJECT_ID = 'gen-lang-client-0723952664';
-const MAIN_ADMIN_EMAIL = 'buildolive4@gmail.com';
+const MAIN_ADMIN_EMAIL = 'helpifda@gmail.com';
 const VALID_IFDA_PAYMENT_TYPES = new Set([
   'ADMISSION',
   'INSTALLMENT',
@@ -48,6 +48,7 @@ interface VerifiedTokenClaims {
   uid: string;
   email: string;
   emailVerified: boolean;
+  signInProvider: string;
 }
 
 const app = express();
@@ -166,6 +167,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedTokenCla
       iat?: number;
       email?: string;
       email_verified?: boolean;
+      firebase?: { sign_in_provider?: string };
     }>(parts[1]);
 
     if (header.alg !== 'RS256' || !header.kid) return null;
@@ -190,6 +192,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedTokenCla
       uid: payload.sub,
       email: String(payload.email || ''),
       emailVerified: Boolean(payload.email_verified),
+      signInProvider: String(payload.firebase?.sign_in_provider || ''),
     };
   } catch {
     return null;
@@ -378,7 +381,11 @@ async function handleUserPayments(req: Request, res: Response) {
     const requiredAdminKey = (process.env.IFDA_ADMIN_KEY || '').trim();
     const providedAdminKey = String(req.headers['x-ifda-admin-key'] || '');
     const isKeyAdmin = Boolean(requiredAdminKey && safeEqualStrings(providedAdminKey, requiredAdminKey));
-    const isMainAdmin = Boolean(tokenClaims?.emailVerified && tokenClaims.email === MAIN_ADMIN_EMAIL);
+    const isMainAdmin = Boolean(
+      tokenClaims &&
+        tokenClaims.email.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() &&
+        (tokenClaims.emailVerified || tokenClaims.signInProvider === 'password')
+    );
     const isOwner = Boolean(tokenClaims && tokenClaims.uid === requestedUid);
 
     if (!isOwner && !isMainAdmin && !isKeyAdmin) {
@@ -448,7 +455,11 @@ async function handleAdminTransactions(req: Request, res: Response) {
     const tokenClaims = await verifyFirebaseBearerToken(req);
 
     const isKeyAuthorized = Boolean(requiredAdminKey && safeEqualStrings(providedKey, requiredAdminKey));
-    const isFirebaseMainAdmin = Boolean(tokenClaims?.emailVerified && tokenClaims.email === MAIN_ADMIN_EMAIL);
+    const isFirebaseMainAdmin = Boolean(
+      tokenClaims &&
+        tokenClaims.email.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() &&
+        (tokenClaims.emailVerified || tokenClaims.signInProvider === 'password')
+    );
 
     if (!isKeyAuthorized && !isFirebaseMainAdmin) {
       return res.status(401).json({ error: 'Unauthorized IFDA admin access.' });

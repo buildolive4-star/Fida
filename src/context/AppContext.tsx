@@ -532,7 +532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const verified = isUserVerifiedInApp(user);
       const isCoAdminInternalAccount = Boolean(user.email?.endsWith('@coadmin.ifda.internal'));
 
-      // Check Main Admin (buildolive4@gmail.com)
+      // Check Main Admin (helpifda@gmail.com)
       const isMain =
         user.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() && verified;
 
@@ -1393,29 +1393,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await updateFirebaseProfile(cred.user, { displayName: 'IFDA Main Admin' }).catch(() => {});
       }
 
+      try {
+        localStorage.setItem('ifda_main_admin_setup_done', '1');
+      } catch {
+        // ignore storage errors
+      }
+
       setAdminSession({
         role: 'main-admin',
         name: cred.user.displayName || 'IFDA Main Admin',
         email: MAIN_ADMIN_EMAIL,
         permissions: ALL_PERMISSIONS,
       });
-      showToast('Main Admin verified! Opening Admin Panel.');
+      showToast(
+        isFirstTimeSetup
+          ? `Main Admin password created for ${MAIN_ADMIN_EMAIL}! Opening Admin Panel.`
+          : 'Main Admin verified! Opening Admin Panel.'
+      );
       setHistory([{ screen: 'admin-dashboard' }]);
       return { ok: true };
     } catch (err) {
       const code = getFirebaseErrorCode(err);
-      if (!isFirstTimeSetup && (code === 'auth/invalid-credential' || code === 'auth/wrong-password')) {
+      if (
+        !isFirstTimeSetup &&
+        (code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found')
+      ) {
         return {
           ok: false,
           error:
-            'Incorrect password. Agar aapne pehle Google se account banaya tha ya password bhul gaye hain, to neeche "Forgot Password?" dabakar email link se naya password set karein (ya Google Sign-In use karein).',
+            'Password galat hai ya abhi set nahi hua hai. Agar pehli baar login kar rahe hain to upar "First-Time Setup" tab select karke naya password banayein, ya "Forgot Password?" use karein.',
         };
       }
       if (isFirstTimeSetup && code === 'auth/email-already-in-use') {
+        try {
+          localStorage.setItem('ifda_main_admin_setup_done', '1');
+        } catch {
+          // ignore storage errors
+        }
         return {
           ok: false,
           error:
-            'Is email par account pehle se bana hua hai. "Already set password? Sign In" dabakar login karein ya "Forgot Password?" se naya password set karein.',
+            'Is email par password pehle se ban chuka hai. Upar "Sign In" tab select karke apna password daalein, ya "Forgot Password?" se reset karein.',
         };
       }
       return mapFirebaseAuthError(err, 'Main Admin sign-in failed.');
@@ -2221,7 +2241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     permissions: CoAdminPermission[]
   ): Promise<{ ok: boolean; error?: string }> => {
     if (adminRole !== 'main-admin' || !auth.currentUser) {
-      return { ok: false, error: 'Only Main Admin (buildolive4@gmail.com) can create Co-Admins.' };
+      return { ok: false, error: `Only Main Admin (${MAIN_ADMIN_EMAIL}) can create Co-Admins.` };
     }
     const usernameKey = normalizeCoAdminKey(name);
     if (!usernameKey) return { ok: false, error: 'Please enter a valid Co-Admin name.' };

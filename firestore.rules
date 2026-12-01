@@ -59,9 +59,9 @@ service cloud.firestore {
       return val is list && val.size() <= maxLen;
     }
 
-    // Main Admin: strictly buildolive4@gmail.com with verified email
+    // Main Admin: strictly helpifda@gmail.com with verified/password auth
     function isMainAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'buildolive4@gmail.com';
+      return isVerifiedUser() && request.auth.token.email == 'helpifda@gmail.com';
     }
 
     // Co-Admin Master Gate: requires active session doc + active parent coAdmins record + matching hash

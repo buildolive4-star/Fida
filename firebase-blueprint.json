@@ -28,7 +28,7 @@
     },
     "CoAdmin": {
       "title": "CoAdmin",
-      "description": "Co-Admin credential record managed exclusively by the Main Admin (buildolive4@gmail.com).",
+      "description": "Co-Admin credential record managed exclusively by the Main Admin (helpifda@gmail.com).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

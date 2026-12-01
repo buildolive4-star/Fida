@@ -95,7 +95,7 @@ function sanitizeIfdaReturnUrl(raw) {
 
 // Optional Firebase ID token verifier for IFDA Student / Admin endpoints (no Admin SDK needed)
 const IFDA_FIREBASE_PROJECT_ID = "gen-lang-client-0723952664";
-const IFDA_MAIN_ADMIN_EMAIL = "buildolive4@gmail.com";
+const IFDA_MAIN_ADMIN_EMAIL = "helpifda@gmail.com";
 let cachedFirebaseCerts = {};
 let cachedFirebaseCertsExp = 0;
 
@@ -152,6 +152,7 @@ async function verifyIfdaFirebaseBearer(req) {
       uid: payload.sub,
       email: String(payload.email || ""),
       emailVerified: Boolean(payload.email_verified),
+      signInProvider: String((payload.firebase && payload.firebase.sign_in_provider) || ""),
     };
   } catch (_) {
     return null;
@@ -1696,7 +1697,9 @@ async function ifdaUserPaymentsHandler(req, res) {
     const providedKey = String(req.headers["x-ifda-admin-key"] || "");
     const isKeyAdmin = Boolean(requiredAdminKey && safeEqualStrings(providedKey, requiredAdminKey));
     const isMainAdmin = Boolean(
-      tokenClaims && tokenClaims.emailVerified && tokenClaims.email === IFDA_MAIN_ADMIN_EMAIL
+      tokenClaims &&
+        tokenClaims.email.toLowerCase() === IFDA_MAIN_ADMIN_EMAIL.toLowerCase() &&
+        (tokenClaims.emailVerified || tokenClaims.signInProvider === "password")
     );
     const isOwner = Boolean(tokenClaims && tokenClaims.uid === requestedUid);
 
@@ -1769,7 +1772,9 @@ async function ifdaAdminTransactionsHandler(req, res) {
       requiredAdminKey && safeEqualStrings(providedKey, requiredAdminKey)
     );
     const isFirebaseMainAdmin = Boolean(
-      tokenClaims && tokenClaims.emailVerified && tokenClaims.email === IFDA_MAIN_ADMIN_EMAIL
+      tokenClaims &&
+        tokenClaims.email.toLowerCase() === IFDA_MAIN_ADMIN_EMAIL.toLowerCase() &&
+        (tokenClaims.emailVerified || tokenClaims.signInProvider === "password")
     );
 
     if (!isKeyAuthorized && !isFirebaseMainAdmin) {
