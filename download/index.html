@@ -1,0 +1,1975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>IFDA Student App — Official Android &amp; iPhone Download</title>
+  <meta
+    name="description"
+    content="Download the official IFDA – Institute of Fashion Design & Art Student App for Android (Signed Release APK) and iPhone (iOS). Live classes, courses, portfolios, certificates, and secure Razorpay payments."
+  />
+  <meta name="theme-color" content="#09070B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IFDA App" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../pwa-192x192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #09070b;
+      --bg-surface: #130e14;
+      --bg-elevated: #1a121b;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-gold: rgba(212, 160, 23, 0.32);
+      --text-primary: #faf6f8;
+      --text-secondary: #c8bcc3;
+      --text-muted: #978a92;
+      --accent-crimson: #a50050;
+      --accent-crimson-hover: #be0a61;
+      --accent-gold: #d4a017;
+      --accent-gold-soft: #f0d27a;
+      --font-display: "Cormorant Garamond", Georgia, serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-body);
+      background:
+        radial-gradient(900px 560px at 78% 12%, rgba(165, 0, 80, 0.24), transparent 62%),
+        radial-gradient(640px 440px at 14% 24%, rgba(212, 160, 23, 0.10), transparent 60%),
+        var(--bg-canvas);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-gold);
+      outline-offset: 3px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* ===== TOP BAR CONTRACT (3 ZONES, SINGLE LINE) ===== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(9, 7, 11, 0.92);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid var(--border-gold);
+      background: #0b090c;
+      flex-shrink: 0;
+    }
+
+    .brand-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .nav-links {
+      display: none;
+      align-items: center;
+      gap: 28px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .nav-links a {
+      white-space: nowrap;
+      flex-shrink: 0;
+      position: relative;
+      padding: 4px 0;
+      transition: color 180ms var(--ease-out);
+    }
+
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: var(--accent-gold);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 200ms var(--ease-out);
+    }
+
+    .nav-links a:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-links a:hover::after {
+      transform: scaleX(1);
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: 10px;
+      background: var(--accent-crimson);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+
+    .nav-cta:hover {
+      background: var(--accent-crimson-hover);
+      transform: translateY(-1px);
+    }
+
+    @media (min-width: 820px) {
+      .nav-links {
+        display: flex;
+      }
+      .container {
+        padding: 0 32px;
+      }
+    }
+
+    /* ===== HERO SPLIT + 3D WEBGL SHOWCASE ===== */
+    .hero {
+      padding: 36px 0 56px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    @media (min-width: 960px) {
+      .hero {
+        padding: 56px 0 76px;
+      }
+      .hero-grid {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 48px;
+        align-items: stretch;
+      }
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      order: 2;
+    }
+
+    .hero-stage-wrap {
+      order: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 960px) {
+      .hero-copy {
+        order: 1;
+      }
+      .hero-stage-wrap {
+        order: 2;
+      }
+    }
+
+    .meta-kicker {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--accent-gold-soft);
+      letter-spacing: 0.02em;
+      margin: 0 0 14px;
+    }
+
+    .meta-kicker span[aria-hidden="true"] {
+      opacity: 0.45;
+      margin: 0 8px;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.5rem, 4.6vw, 4.1rem);
+      font-weight: 700;
+      line-height: 1.04;
+      letter-spacing: -0.015em;
+      text-wrap: balance;
+      margin: 0 0 18px;
+      color: var(--text-primary);
+    }
+
+    .hero-title em {
+      font-style: italic;
+      color: var(--accent-gold-soft);
+      font-weight: 600;
+    }
+
+    .hero-lead {
+      font-size: 16px;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      max-width: 54ch;
+      margin: 0 0 28px;
+      letter-spacing: 0.01em;
+    }
+
+    /* ===== ACTION STACK ===== */
+    .download-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 470px;
+    }
+
+    .btn-primary-apk {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 62px;
+      padding: 14px 22px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #b30558 0%, #870042 100%);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 40px rgba(165, 0, 80, 0.34);
+      transition: transform 180ms var(--ease-out), filter 180ms var(--ease-out);
+    }
+
+    .btn-primary-apk:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary-apk:active {
+      transform: scale(0.985);
+    }
+
+    .btn-secondary-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 480px) {
+      .btn-secondary-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .btn-ios,
+    .btn-instant {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 56px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-gold);
+      color: var(--text-primary);
+      transition: background-color 180ms var(--ease-out), transform 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+
+    .btn-instant {
+      border-color: var(--border-hairline);
+    }
+
+    .btn-ios:hover,
+    .btn-instant:hover {
+      background: var(--bg-elevated);
+      transform: translateY(-1px);
+      border-color: var(--accent-gold);
+    }
+
+    .btn-label {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .btn-title {
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .btn-sub {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.78);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .btn-ios .btn-sub,
+    .btn-instant .btn-sub {
+      color: var(--text-muted);
+    }
+
+    .btn-icon {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      opacity: 0.95;
+    }
+
+    .trust-line {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .trust-line strong {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* ===== 3D VIEWPORT STAGE ===== */
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      height: 410px;
+      border-radius: 24px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(165, 0, 80, 0.22) 0%, rgba(20, 12, 18, 0.94) 64%, #0a070c 100%);
+      border: 1px solid var(--border-gold);
+      touch-action: pan-y;
+      user-select: none;
+    }
+
+    @media (min-width: 960px) {
+      .stage-frame {
+        height: 100%;
+        min-height: 540px;
+      }
+    }
+
+    #three-mount {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #three-mount:active {
+      cursor: grabbing;
+    }
+
+    .stage-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 350ms var(--ease-out);
+    }
+
+    .stage-fallback.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .stage-fallback-icon {
+      width: 96px;
+      height: 96px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 2px solid var(--accent-gold);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .stage-fallback-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Collapsible Bottom Dock for 3D Interaction (No backdrop-filter over WebGL) */
+    .stage-dock {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(12, 9, 14, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      max-width: calc(100% - 24px);
+    }
+
+    .finish-btn {
+      min-height: 34px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    }
+
+    .finish-btn.active {
+      background: rgba(212, 160, 23, 0.18);
+      border-color: rgba(212, 160, 23, 0.55);
+      color: var(--accent-gold-soft);
+    }
+
+    .finish-btn:hover:not(.active) {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .stage-hint {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      z-index: 10;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(250, 246, 248, 0.72);
+      pointer-events: none;
+    }
+
+    /* ===== METRICS STRIP (FULL-WIDTH BELOW HERO SPLIT) ===== */
+    .proof-strip {
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      background: rgba(19, 14, 20, 0.65);
+    }
+
+    .proof-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      padding: 26px 0;
+    }
+
+    @media (min-width: 768px) {
+      .proof-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 28px;
+      }
+    }
+
+    .proof-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .proof-val {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-gold-soft);
+      line-height: 1.2;
+    }
+
+    .proof-lbl {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ===== EDITORIAL CAPABILITIES (ASYMMETRIC BENTO) ===== */
+    .section {
+      padding: 68px 0;
+    }
+
+    .section-head {
+      max-width: 680px;
+      margin-bottom: 36px;
+    }
+
+    .section-kicker {
+      font-size: 13px;
+      color: var(--accent-gold-soft);
+      margin: 0 0 10px;
+      font-weight: 500;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3.2vw, 2.85rem);
+      font-weight: 700;
+      line-height: 1.12;
+      text-wrap: balance;
+      margin: 0 0 12px;
+    }
+
+    .section-sub {
+      font-size: 15px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .bento-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    @media (min-width: 820px) {
+      .bento-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .span-2 {
+        grid-column: span 2;
+      }
+    }
+
+    .bento-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 20px;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 200ms var(--ease-out), transform 200ms var(--ease-out);
+    }
+
+    .bento-card:hover {
+      border-color: var(--border-gold);
+      transform: translateY(-2px);
+    }
+
+    .bento-index {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent-gold);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bento-card h3 {
+      margin: 6px 0 8px;
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+
+    .bento-card p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .bento-meta {
+      padding-top: 14px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* ===== INTERACTIVE INSTALL GUIDE TABS ===== */
+    .guide-section {
+      padding: 64px 0 76px;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .guide-shell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 22px;
+      padding: 26px;
+    }
+
+    @media (min-width: 768px) {
+      .guide-shell {
+        padding: 36px;
+      }
+    }
+
+    .tab-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 12px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      margin-bottom: 28px;
+    }
+
+    .tab-btn {
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .tab-btn.active {
+      background: var(--accent-crimson);
+      color: #fff;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+
+    @media (min-width: 820px) {
+      .tab-panel.active {
+        grid-template-columns: 1.25fr 0.75fr;
+      }
+    }
+
+    .step-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .step-list li {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .step-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(212, 160, 23, 0.14);
+      border: 1px solid var(--border-gold);
+      color: var(--accent-gold-soft);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .step-text strong {
+      display: block;
+      font-size: 15px;
+      color: var(--text-primary);
+      margin-bottom: 3px;
+    }
+
+    .step-text span {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .guide-aside {
+      padding: 22px;
+      border-radius: 16px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .guide-aside h4 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 22px;
+      color: var(--text-primary);
+    }
+
+    .guide-aside p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .aside-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 10px 18px;
+      border-radius: 11px;
+      background: var(--accent-crimson);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background-color 180ms var(--ease-out);
+    }
+
+    .aside-cta:hover {
+      background: var(--accent-crimson-hover);
+    }
+
+    /* ===== FOOTER ===== */
+    .footer {
+      border-top: 1px solid var(--border-hairline);
+      padding: 28px 0 40px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-primary);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP BAR CONTRACT: [Brand] — [4 single-line links] — [1 primary CTA] -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="../download/">
+        <span class="brand-mark">
+          <img src="../apple-touch-icon.png" alt="IFDA Emblem" referrerPolicy="no-referrer" />
+        </span>
+        <span>IFDA</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#overview">Overview</a>
+        <a href="#inside">Inside the App</a>
+        <a href="#install">Install Guide</a>
+        <a href="../ios/">iPhone Setup</a>
+      </nav>
+
+      <a
+        class="nav-cta"
+        href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+      >
+        Download APK
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO SPLIT WITH INTERACTIVE 3D STUDIO SHOWCASE -->
+    <section id="overview" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="meta-kicker">
+            Institute of Fashion Design &amp; Art<span aria-hidden="true">·</span>Official Student Portal<span aria-hidden="true">·</span>Android &amp; iOS
+          </p>
+
+          <h1 class="hero-title">
+            Fashion Mastery, <em>Crafted</em> in One Mobile Atelier.
+          </h1>
+
+          <p class="hero-lead">
+            Attend live studio classes, build your fashion portfolio, take online assessments,
+            manage course admissions, and download verified IFDA certificates directly from
+            your Android phone or iPhone.
+          </p>
+
+          <div class="download-actions">
+            <a
+              class="btn-primary-apk"
+              href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+            >
+              <span class="btn-label">
+                <span class="btn-title">Download for Android (Signed APK)</span>
+                <span class="btn-sub">Official Release Build · Hardware Screen Protection</span>
+              </span>
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+            </a>
+
+            <div class="btn-secondary-row">
+              <a class="btn-ios" href="../ios/">
+                <span class="btn-label">
+                  <span class="btn-title">Download for iPhone</span>
+                  <span class="btn-sub">iOS Profile &amp; Safari App</span>
+                </span>
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+                  <path d="M12 18h.01" />
+                </svg>
+              </a>
+
+              <a class="btn-instant" href="../">
+                <span class="btn-label">
+                  <span class="btn-title">Zero-Warning Install</span>
+                  <span class="btn-sub">1-Tap Chrome / Safari</span>
+                </span>
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div class="trust-line">
+            <span><strong>Signed Release</strong> · RSA-2048 v1/v2/v3</span>
+            <span><strong>Payments</strong> · Razorpay Verified</span>
+            <span><strong>Zero Expiry</strong> · Auto Cloud Updates</span>
+          </div>
+        </div>
+
+        <!-- REAL 3D WEBGL STAGE -->
+        <div class="hero-stage-wrap">
+          <div class="stage-frame" aria-label="Interactive 3D preview of the IFDA Student App on a flagship smartphone">
+            <span class="stage-hint">Drag to rotate 360°</span>
+            <div id="three-mount"></div>
+
+            <div id="stage-fallback" class="stage-fallback">
+              <div class="stage-fallback-icon">
+                <img src="../apple-touch-icon.png" alt="IFDA Official App Icon" referrerPolicy="no-referrer" />
+              </div>
+              <div style="font-family: var(--font-display); font-size: 24px; font-weight: 700;">IFDA Student App</div>
+              <div style="font-size: 13px; color: var(--text-muted);">Loading interactive 3D showcase...</div>
+            </div>
+
+            <div class="stage-dock" role="group" aria-label="3D device finish selector">
+              <button type="button" class="finish-btn active" data-finish="obsidian">Obsidian Gold</button>
+              <button type="button" class="finish-btn" data-finish="crimson">Royal Crimson</button>
+              <button type="button" class="finish-btn" data-finish="pearl">Champagne Pearl</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUANTITATIVE PROOF STRIP -->
+    <section class="proof-strip" aria-label="Platform highlights">
+      <div class="container proof-grid">
+        <div class="proof-item">
+          <span class="proof-val">Android 8+</span>
+          <span class="proof-lbl">Signed Release APK with screen guard</span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-val">iOS 14+</span>
+          <span class="proof-lbl">Full-screen Home Screen app, never expires</span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-val">100% Live</span>
+          <span class="proof-lbl">WebRTC studio classes &amp; study notes</span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-val">Razorpay</span>
+          <span class="proof-lbl">Verified UPI, Cards &amp; Netbanking checkout</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSIDE THE APP (ASYMMETRIC EDITORIAL BENTO) -->
+    <section id="inside" class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Inside the IFDA Mobile Experience</p>
+          <h2 class="section-title">Everything a fashion design student needs from enrollment to runway.</h2>
+          <p class="section-sub">
+            Built directly for IFDA faculty and students — your courses, attendance, portfolio lookbooks,
+            and fee receipts stay synced across every device.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-2">
+            <div>
+              <span class="bento-index">01</span>
+              <h3>Live WebRTC Studio Classes &amp; Recorded Modules</h3>
+              <p>
+                Join interactive pattern-drafting, draping, and fashion illustration studio sessions
+                directly inside the app with real-time audio, camera controls, and instant attendance tracking.
+              </p>
+            </div>
+            <div class="bento-meta">HD Classroom Stream · Automatic Attendance · Protected Study PDFs</div>
+          </article>
+
+          <article class="bento-card">
+            <div>
+              <span class="bento-index">02</span>
+              <h3>Digital Fashion Portfolio</h3>
+              <p>
+                Curate garment sketches, fabric moodboards, and runway project photos in your personal
+                student showcase ready for reviews and placements.
+              </p>
+            </div>
+            <div class="bento-meta">Student Lookbook · Faculty Feedback</div>
+          </article>
+
+          <article class="bento-card">
+            <div>
+              <span class="bento-index">03</span>
+              <h3>Online Exams &amp; Verified Certificates</h3>
+              <p>
+                Take timed theory evaluations, review instant scorecards, and download official
+                IFDA completion certificates with unique verification IDs.
+              </p>
+            </div>
+            <div class="bento-meta">Instant Results · Printable Certificates</div>
+          </article>
+
+          <article class="bento-card span-2">
+            <div>
+              <span class="bento-index">04</span>
+              <h3>Admissions, IFDA Shop &amp; Razorpay Checkout</h3>
+              <p>
+                Apply for Diploma or Degree batches, order official studio toolkits from the IFDA Shop,
+                and pay fees via UPI, cards, or netbanking with instant verified receipts.
+              </p>
+            </div>
+            <div class="bento-meta">Instant Fee Receipts · Zero Redirect Issues on Android &amp; iOS</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE INSTALL GUIDE -->
+    <section id="install" class="guide-section">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Quick Setup</p>
+          <h2 class="section-title">Install on your phone in under 30 seconds.</h2>
+          <p class="section-sub">
+            Select your device below for exact step-by-step instructions.
+          </p>
+        </div>
+
+        <div class="guide-shell">
+          <div class="tab-bar" role="tablist" aria-label="Device installation guide">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="android">Android (Signed APK)</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ios">iPhone (iOS)</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pwa">Zero-Warning Instant App</button>
+          </div>
+
+          <div id="tab-android" class="tab-panel active" role="tabpanel">
+            <ol class="step-list">
+              <li>
+                <span class="step-num">01</span>
+                <div class="step-text">
+                  <strong>Download the Official Signed APK</strong>
+                  <span>Tap the Android download button to save <code>IFDA-Student-App.apk</code> directly from IFDA&rsquo;s verified GitHub Release.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div class="step-text">
+                  <strong>Confirm Chrome&rsquo;s Standard Direct-Download Notice</strong>
+                  <span>Android Chrome displays a standard <em>&ldquo;File might be harmful&rdquo;</em> prompt for every app outside Google Play. Tap <strong>Download anyway</strong>.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div class="step-text">
+                  <strong>Tap Open &rarr; Install</strong>
+                  <span>If prompted once, enable <em>Allow from this source</em> for Chrome, then tap <strong>Install</strong> to launch IFDA with full screen protection.</span>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="guide-aside">
+              <h4>Official Release APK</h4>
+              <p>
+                Signed with RSA-2048 v1/v2/v3 release signature (<code>debuggable=false</code>) and includes hardware screenshot protection for live classes.
+              </p>
+              <a
+                class="aside-cta"
+                href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+              >
+                Download Android APK
+              </a>
+            </aside>
+          </div>
+
+          <div id="tab-ios" class="tab-panel" role="tabpanel">
+            <ol class="step-list">
+              <li>
+                <span class="step-num">01</span>
+                <div class="step-text">
+                  <strong>Open the iPhone Setup Page in Apple Safari</strong>
+                  <span>Tap the iPhone button below in Safari and choose <strong>Download for iPhone (iOS Profile)</strong>, then tap <strong>Allow</strong>.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div class="step-text">
+                  <strong>Install in iPhone Settings</strong>
+                  <span>Open iPhone <strong>Settings &rarr; Profile Downloaded</strong> (or <em>General &rarr; VPN &amp; Device Management</em>) and tap <strong>Install</strong>.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div class="step-text">
+                  <strong>Or Use Safari Add to Home Screen</strong>
+                  <span>Alternatively, open the IFDA Web App in Safari, tap the bottom <strong>Share</strong> icon, and tap <strong>Add to Home Screen</strong> for zero prompts.</span>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="guide-aside">
+              <h4>Full-Screen iPhone App</h4>
+              <p>
+                Installs the official HD IFDA logo directly on your iPhone Home Screen, never expires after 7 days, and supports Razorpay seamlessly.
+              </p>
+              <a class="aside-cta" href="../ios/">Open iPhone Setup Page</a>
+            </aside>
+          </div>
+
+          <div id="tab-pwa" class="tab-panel" role="tabpanel">
+            <ol class="step-list">
+              <li>
+                <span class="step-num">01</span>
+                <div class="step-text">
+                  <strong>Open the Official IFDA Web App</strong>
+                  <span>Launch the live portal in Chrome (Android) or Safari (iPhone). No APK file download is required.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div class="step-text">
+                  <strong>Tap &ldquo;Install IFDA App&rdquo;</strong>
+                  <span>Chrome installs the official IFDA Home Screen app directly with <strong>zero security warnings</strong> and zero Unknown Sources settings.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div class="step-text">
+                  <strong>Always Up-to-Date Automatically</strong>
+                  <span>New courses, live class updates, and features appear automatically every time you open the app.</span>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="guide-aside">
+              <h4>Zero-Warning 1-Tap Install</h4>
+              <p>
+                Best choice if you want the full-screen IFDA App on Android or iPhone immediately without seeing any browser APK download prompt.
+              </p>
+              <a class="aside-cta" href="../">Open &amp; Install Now</a>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>IFDA &mdash; Institute of Fashion Design &amp; Art. Learn &middot; Create &middot; Design &middot; Inspire.</span>
+      <div class="footer-links">
+        <a href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk">Android APK</a>
+        <a href="../ios/">iPhone Setup</a>
+        <a href="../">Open Web App</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- INTERACTIVE TABS SCRIPT -->
+  <script>
+    (function () {
+      var tabBtns = document.querySelectorAll(".tab-btn");
+      var panels = document.querySelectorAll(".tab-panel");
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = btn.getAttribute("data-tab");
+          tabBtns.forEach(function (b) {
+            var active = b === btn;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          panels.forEach(function (p) {
+            p.classList.toggle("active", p.id === "tab-" + target);
+          });
+        });
+      });
+    })();
+  </script>
+
+  <!-- REAL 3D THREE.JS INTERACTIVE FLAGSHIP PHONE + COUTURE ATELIER SHOWCASE -->
+  <script type="module">
+    import * as THREE from "three";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+    const mount = document.getElementById("three-mount");
+    const fallbackEl = document.getElementById("stage-fallback");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function detectSoftwareGl() {
+      try {
+        const probe = document.createElement("canvas");
+        const gl = probe.getContext("webgl2") || probe.getContext("webgl");
+        if (!gl) return true;
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param) || "");
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch (_) {
+        return true;
+      }
+    }
+
+    function createRoundedRectShape(width, height, radius) {
+      const shape = new THREE.Shape();
+      const x = -width / 2;
+      const y = -height / 2;
+      shape.moveTo(x + radius, y);
+      shape.lineTo(x + width - radius, y);
+      shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+      shape.lineTo(x + width, y + height - radius);
+      shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      shape.lineTo(x + radius, y + height);
+      shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+      shape.lineTo(x, y + radius);
+      shape.quadraticCurveTo(x, y, x + radius, y);
+      return shape;
+    }
+
+    function buildScreenTexture(logoImg, maxAnisotropy) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 720;
+      canvas.height = 1480;
+      const ctx = canvas.getContext("2d");
+
+      // Background
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      bgGrad.addColorStop(0, "#150912");
+      bgGrad.addColorStop(0.26, "#3a0720");
+      bgGrad.addColorStop(0.55, "#faf5f8");
+      bgGrad.addColorStop(1, "#f3ebf0");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Status bar
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.font = "600 24px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("9:41", 56, 62);
+      ctx.fillText("5G  100%", 556, 62);
+
+      // Dynamic Island cutout
+      ctx.fillStyle = "#080608";
+      ctx.beginPath();
+      ctx.roundRect(245, 30, 230, 48, 24);
+      ctx.fill();
+
+      // Header Brand Block
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(54, 128, 92, 92, 22);
+      ctx.clip();
+      if (logoImg) {
+        ctx.drawImage(logoImg, 54, 128, 92, 92);
+      } else {
+        ctx.fillStyle = "#0B090C";
+        ctx.fillRect(54, 128, 92, 92);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = "#D4A017";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(54, 128, 92, 92, 22);
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 44px Georgia, serif";
+      ctx.fillText("IFDA", 168, 168);
+      ctx.fillStyle = "#F0D27A";
+      ctx.font = "600 20px sans-serif";
+      ctx.fillText("INSTITUTE OF FASHION DESIGN & ART", 168, 202);
+
+      // Hero Couture Banner Card
+      const heroGrad = ctx.createLinearGradient(54, 260, 666, 560);
+      heroGrad.addColorStop(0, "#A50050");
+      heroGrad.addColorStop(0.58, "#6D0336");
+      heroGrad.addColorStop(1, "#1C0A14");
+      ctx.fillStyle = heroGrad;
+      ctx.beginPath();
+      ctx.roundRect(54, 258, 612, 290, 32);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(212,160,23,0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Gold decorative contour lines inside banner
+      ctx.strokeStyle = "rgba(240, 210, 122, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(580, 330, 120, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(580, 330, 82, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "#F0D27A";
+      ctx.font = "600 21px sans-serif";
+      ctx.fillText("SPRING ATELIER BATCH · LIVE NOW", 90, 316);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 48px Georgia, serif";
+      ctx.fillText("Haute Couture &", 90, 378);
+      ctx.fillText("Apparel Design", 90, 434);
+
+      // CTA inside mockup screen
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(90, 466, 232, 54, 16);
+      ctx.fill();
+      ctx.fillStyle = "#A50050";
+      ctx.font = "700 22px sans-serif";
+      ctx.fillText("Join Live Studio →", 114, 501);
+
+      // Quick Module Grid
+      const modules = [
+        { title: "My Courses", sub: "12 Active Modules", color: "#A50050" },
+        { title: "Live Classes", sub: "WebRTC Studio", color: "#181818" },
+        { title: "Lookbook", sub: "Fashion Portfolio", color: "#7C003C" },
+        { title: "Certificates", sub: "Verified IDs", color: "#9A7110" },
+      ];
+
+      ctx.fillStyle = "#181818";
+      ctx.font = "700 28px sans-serif";
+      ctx.fillText("Student Workspace", 54, 610);
+
+      modules.forEach((m, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = 54 + col * 316;
+        const y = 640 + row * 196;
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.roundRect(x, y, 296, 174, 26);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(165,0,80,0.12)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.roundRect(x + 24, y + 24, 58, 58, 16);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "700 24px Georgia, serif";
+        ctx.fillText("0" + (idx + 1), x + 39, y + 61);
+
+        ctx.fillStyle = "#181818";
+        ctx.font = "700 26px sans-serif";
+        ctx.fillText(m.title, x + 24, y + 122);
+
+        ctx.fillStyle = "#665A61";
+        ctx.font = "500 20px sans-serif";
+        ctx.fillText(m.sub, x + 24, y + 150);
+      });
+
+      // Upcoming Studio Card
+      ctx.fillStyle = "#181219";
+      ctx.beginPath();
+      ctx.roundRect(54, 1052, 612, 188, 28);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(212,160,23,0.4)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#F0D27A";
+      ctx.font = "600 20px sans-serif";
+      ctx.fillText("UPCOMING LIVE SESSION", 86, 1102);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 32px Georgia, serif";
+      ctx.fillText("Draping & Evening Silhouette Lab", 86, 1152);
+
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.font = "500 21px sans-serif";
+      ctx.fillText("Faculty Mentor · Today · 04:00 PM IST", 86, 1196);
+
+      // Bottom Navigation Bar
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(36, 1304, 648, 128, 34);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(24,24,24,0.08)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const navItems = ["Home", "Courses", "Events", "Awards", "Profile"];
+      navItems.forEach((label, i) => {
+        const cx = 100 + i * 130;
+        ctx.fillStyle = i === 0 ? "#A50050" : "#6F646A";
+        ctx.beginPath();
+        ctx.arc(cx, 1352, i === 0 ? 11 : 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = (i === 0 ? "700" : "500") + " 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(label, cx, 1396);
+      });
+      ctx.textAlign = "left";
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = maxAnisotropy;
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function createContactShadowTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 120);
+      g.addColorStop(0, "rgba(0,0,0,0.62)");
+      g.addColorStop(0.55, "rgba(0,0,0,0.22)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function init3D() {
+      if (!mount) return;
+      const isSoftwareGl = detectSoftwareGl();
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          alpha: true,
+          powerPreference: "high-performance",
+        });
+      } catch (_) {
+        return;
+      }
+
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setSize(mount.clientWidth || 420, mount.clientHeight || 480);
+      mount.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0c070e, 0.055);
+
+      const camera = new THREE.PerspectiveCamera(
+        34,
+        (mount.clientWidth || 420) / (mount.clientHeight || 480),
+        0.1,
+        100
+      );
+      camera.position.set(0, 0.15, 7.6);
+
+      // Studio Environment Reflections
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      pmrem.dispose();
+
+      // 3-Point Warm/Cool Fashion Studio Lighting Rig
+      const hemi = new THREE.HemisphereLight(0xdbe8ff, 0x26101c, 0.85);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
+      keyLight.position.set(4.5, 6.2, 5.5);
+      if (!isSoftwareGl) {
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.bias = -0.0005;
+        keyLight.shadow.normalBias = 0.02;
+      }
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xd91c77, 1.9);
+      rimLight.position.set(-5.2, 2.8, -3.6);
+      scene.add(rimLight);
+
+      const goldFill = new THREE.PointLight(0xe6b437, 2.4, 14, 2);
+      goldFill.position.set(3.2, -2.2, 3.8);
+      scene.add(goldFill);
+
+      // ===== COMPOSITE 3D HERO: FLAGSHIP SMARTPHONE + ATELIER SCULPTURE =====
+      const heroRoot = new THREE.Group();
+      scene.add(heroRoot);
+
+      const phoneGroup = new THREE.Group();
+      heroRoot.add(phoneGroup);
+
+      // Materials (swappable via finish dock)
+      const chassisMat = new THREE.MeshPhysicalMaterial({
+        color: 0x171219,
+        metalness: 0.9,
+        roughness: 0.22,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.18,
+      });
+
+      const railGoldMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd9a834,
+        metalness: 0.96,
+        roughness: 0.14,
+        anisotropy: 0.75,
+      });
+
+      const backGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x1a0c16,
+        metalness: 0.35,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      });
+
+      const lensRingMat = new THREE.MeshStandardMaterial({
+        color: 0xe3b94a,
+        metalness: 0.96,
+        roughness: 0.16,
+      });
+
+      const lensGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x090b16,
+        metalness: 0.2,
+        roughness: 0.05,
+        clearcoat: 1.0,
+        ior: 1.75,
+      });
+
+      // Part 1: Main beveled body chassis
+      const bodyW = 2.02;
+      const bodyH = 4.14;
+      const bodyD = 0.16;
+      const bodyShape = createRoundedRectShape(bodyW, bodyH, 0.28);
+      const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+        depth: bodyD,
+        bevelEnabled: true,
+        bevelThickness: 0.032,
+        bevelSize: 0.028,
+        bevelSegments: 5,
+        curveSegments: 20,
+      });
+      bodyGeo.center();
+      const bodyMesh = new THREE.Mesh(bodyGeo, chassisMat);
+      bodyMesh.castShadow = !isSoftwareGl;
+      phoneGroup.add(bodyMesh);
+
+      // Part 2: Brushed Gold Outer Perimeter Frame Rim
+      const rimOuter = createRoundedRectShape(bodyW + 0.048, bodyH + 0.048, 0.30);
+      const rimHole = createRoundedRectShape(bodyW - 0.02, bodyH - 0.02, 0.27);
+      rimOuter.holes.push(rimHole);
+      const rimGeo = new THREE.ExtrudeGeometry(rimOuter, {
+        depth: bodyD + 0.012,
+        bevelEnabled: true,
+        bevelThickness: 0.015,
+        bevelSize: 0.012,
+        bevelSegments: 3,
+        curveSegments: 20,
+      });
+      rimGeo.center();
+      const rimMesh = new THREE.Mesh(rimGeo, railGoldMat);
+      phoneGroup.add(rimMesh);
+
+      // Part 3: Side Hardware Buttons (Power + Dual Volume)
+      const btnGeo = new THREE.BoxGeometry(0.045, 0.42, 0.055);
+      const powerBtn = new THREE.Mesh(btnGeo, railGoldMat);
+      powerBtn.position.set(bodyW / 2 + 0.04, 0.56, 0);
+      phoneGroup.add(powerBtn);
+
+      const volUp = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.3, 0.055), railGoldMat);
+      volUp.position.set(-bodyW / 2 - 0.04, 0.72, 0);
+      phoneGroup.add(volUp);
+
+      const volDown = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.3, 0.055), railGoldMat);
+      volDown.position.set(-bodyW / 2 - 0.04, 0.32, 0);
+      phoneGroup.add(volDown);
+
+      // Part 4: Front Live Display Screen (Procedural High-DPI IFDA UI CanvasTexture)
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      let screenTex = buildScreenTexture(null, maxAniso);
+      const screenMat = new THREE.MeshPhysicalMaterial({
+        map: screenTex,
+        roughness: 0.12,
+        metalness: 0.02,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      });
+      const screenShape = createRoundedRectShape(bodyW - 0.12, bodyH - 0.12, 0.22);
+      const screenGeo = new THREE.ShapeGeometry(screenShape, 20);
+      // Normalize UVs cleanly to [0,1]
+      const posAttr = screenGeo.attributes.position;
+      const uvs = new Float32Array(posAttr.count * 2);
+      const sw = bodyW - 0.12;
+      const sh = bodyH - 0.12;
+      for (let i = 0; i < posAttr.count; i++) {
+        uvs[i * 2] = (posAttr.getX(i) + sw / 2) / sw;
+        uvs[i * 2 + 1] = (posAttr.getY(i) + sh / 2) / sh;
+      }
+      screenGeo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+      screenMesh.position.z = bodyD / 2 + 0.034;
+      phoneGroup.add(screenMesh);
+
+      // Load real official IFDA icon onto the 3D screen & back medallion
+      const backMedallionMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.24,
+        metalness: 0.12,
+      });
+      const logoImg = new Image();
+      logoImg.crossOrigin = "anonymous";
+      logoImg.onload = () => {
+        const nextTex = buildScreenTexture(logoImg, maxAniso);
+        screenMat.map = nextTex;
+        screenMat.needsUpdate = true;
+        screenTex.dispose();
+        screenTex = nextTex;
+
+        const medTex = new THREE.Texture(logoImg);
+        medTex.colorSpace = THREE.SRGBColorSpace;
+        medTex.anisotropy = maxAniso;
+        medTex.needsUpdate = true;
+        backMedallionMat.map = medTex;
+        backMedallionMat.needsUpdate = true;
+      };
+      logoImg.src = "../apple-touch-icon.png";
+
+      // Part 5: Rear Satin Glass Plate + IFDA Gold-Framed Back Medallion
+      const backPlateGeo = new THREE.ShapeGeometry(createRoundedRectShape(bodyW - 0.1, bodyH - 0.1, 0.23), 20);
+      const backPlate = new THREE.Mesh(backPlateGeo, backGlassMat);
+      backPlate.rotation.y = Math.PI;
+      backPlate.position.z = -(bodyD / 2 + 0.034);
+      phoneGroup.add(backPlate);
+
+      const medallionGroup = new THREE.Group();
+      medallionGroup.position.set(0, -0.08, -(bodyD / 2 + 0.044));
+      medallionGroup.rotation.y = Math.PI;
+      const medFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.02), railGoldMat);
+      const medFace = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), backMedallionMat);
+      medFace.position.z = 0.013;
+      medallionGroup.add(medFrame, medFace);
+      phoneGroup.add(medallionGroup);
+
+      // Part 6: Rear Triple-Lens Camera Module Island
+      const camIslandShape = createRoundedRectShape(0.84, 0.86, 0.18);
+      const camIslandGeo = new THREE.ExtrudeGeometry(camIslandShape, {
+        depth: 0.055,
+        bevelEnabled: true,
+        bevelThickness: 0.015,
+        bevelSize: 0.015,
+        bevelSegments: 3,
+      });
+      camIslandGeo.center();
+      const camIsland = new THREE.Mesh(camIslandGeo, chassisMat);
+      camIsland.position.set(0.44, 1.42, -(bodyD / 2 + 0.052));
+      phoneGroup.add(camIsland);
+
+      const lensCoords = [
+        [0.25, 1.62],
+        [0.25, 1.22],
+        [0.62, 1.42],
+      ];
+      const lensRingGeo = new THREE.CylinderGeometry(0.145, 0.155, 0.055, 28);
+      lensRingGeo.rotateX(Math.PI / 2);
+      const lensGlassGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.062, 24);
+      lensGlassGeo.rotateX(Math.PI / 2);
+
+      lensCoords.forEach(([lx, ly]) => {
+        const ring = new THREE.Mesh(lensRingGeo, lensRingMat);
+        ring.position.set(lx, ly, -(bodyD / 2 + 0.085));
+        const glass = new THREE.Mesh(lensGlassGeo, lensGlassMat);
+        glass.position.set(lx, ly, -(bodyD / 2 + 0.089));
+        phoneGroup.add(ring, glass);
+      });
+
+      // Part 7: Sculptural Haute Couture Silk Ribbon & Brushed Gold Orbital Rings
+      const atelierGroup = new THREE.Group();
+      heroRoot.add(atelierGroup);
+
+      const goldOrbitMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd9a834,
+        metalness: 0.96,
+        roughness: 0.16,
+      });
+      const orbit1 = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.018, 16, 120), goldOrbitMat);
+      orbit1.rotation.set(Math.PI * 0.38, 0.25, 0.3);
+      atelierGroup.add(orbit1);
+
+      const orbit2 = new THREE.Mesh(new THREE.TorusGeometry(2.68, 0.011, 14, 120), goldOrbitMat);
+      orbit2.rotation.set(-Math.PI * 0.34, -0.35, -0.2);
+      atelierGroup.add(orbit2);
+
+      // Flowing crimson couture silk ribbon curve
+      const ribbonPts = [];
+      for (let i = 0; i <= 48; i++) {
+        const t = (i / 48) * Math.PI * 2;
+        ribbonPts.push(
+          new THREE.Vector3(
+            Math.cos(t) * 2.15,
+            Math.sin(t * 2) * 0.65,
+            Math.sin(t) * 1.45 - 0.35
+          )
+        );
+      }
+      const ribbonCurve = new THREE.CatmullRomCurve3(ribbonPts, true);
+      const ribbonGeo = new THREE.TubeGeometry(ribbonCurve, 120, 0.042, 12, true);
+      const ribbonMat = new THREE.MeshPhysicalMaterial({
+        color: 0xa50050,
+        metalness: 0.15,
+        roughness: 0.42,
+        sheen: 1.0,
+        sheenRoughness: 0.35,
+        sheenColor: new THREE.Color(0xff6ab3),
+      });
+      const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+      atelierGroup.add(ribbonMesh);
+
+      // Part 8: Instanced Gold Atelier Facets (Zero GC, single draw call)
+      const shardCount = 64;
+      const shardGeo = new THREE.OctahedronGeometry(0.042, 0);
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xf2c95c,
+        metalness: 0.95,
+        roughness: 0.18,
+      });
+      const shards = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
+      const _dummy = new THREE.Object3D();
+      const _color = new THREE.Color();
+      for (let i = 0; i < shardCount; i++) {
+        const angle = (i / shardCount) * Math.PI * 2 + (i % 5) * 0.4;
+        const radius = 2.0 + (i % 7) * 0.24;
+        const yPos = ((i % 11) - 5) * 0.42;
+        _dummy.position.set(
+          Math.cos(angle) * radius,
+          yPos,
+          Math.sin(angle) * radius - 0.5
+        );
+        _dummy.rotation.set(i * 0.5, i * 0.8, 0);
+        const s = 0.55 + (i % 4) * 0.25;
+        _dummy.scale.setScalar(s);
+        _dummy.updateMatrix();
+        shards.setMatrixAt(i, _dummy.matrix);
+        _color.setHex(i % 3 === 0 ? 0xff7bbd : 0xf0c95c);
+        shards.setColorAt(i, _color);
+      }
+      shards.instanceMatrix.needsUpdate = true;
+      if (shards.instanceColor) shards.instanceColor.needsUpdate = true;
+      shards.computeBoundingSphere();
+      atelierGroup.add(shards);
+
+      // Part 9: Contact Shadow Ground Plane
+      const shadowTex = createContactShadowTexture();
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 2.2),
+        new THREE.MeshBasicMaterial({
+          map: shadowTex,
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false,
+        })
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = -2.42;
+      scene.add(shadowPlane);
+
+      // Finish Switcher Controls
+      const FINISHES = {
+        obsidian: { chassis: 0x171219, back: 0x1a0c16, rail: 0xd9a834, rim: 0xd91c77 },
+        crimson: { chassis: 0x690433, back: 0x850441, rail: 0xe8bd52, rim: 0xff5fa2 },
+        pearl: { chassis: 0xd8ccd2, back: 0xefe7eb, rail: 0xc99628, rim: 0xd4a017 },
+      };
+
+      document.querySelectorAll(".finish-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.getAttribute("data-finish");
+          const preset = FINISHES[key];
+          if (!preset) return;
+          document.querySelectorAll(".finish-btn").forEach((b) =>
+            b.classList.toggle("active", b === btn)
+          );
+          chassisMat.color.setHex(preset.chassis);
+          backGlassMat.color.setHex(preset.back);
+          railGoldMat.color.setHex(preset.rail);
+          lensRingMat.color.setHex(preset.rail);
+          rimLight.color.setHex(preset.rim);
+        });
+      });
+
+      // Interactive Drag + Gentle Parallax Orbit
+      let isDragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      let targetRotY = -0.32;
+      let targetRotX = 0.08;
+      let currentRotY = -0.32;
+      let currentRotX = 0.08;
+
+      const onPointerDown = (e) => {
+        isDragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        mount.setPointerCapture?.(e.pointerId);
+      };
+
+      const onPointerMove = (e) => {
+        if (isDragging) {
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          targetRotY += dx * 0.011;
+          targetRotX = THREE.MathUtils.clamp(targetRotX + dy * 0.007, -0.55, 0.55);
+        }
+      };
+
+      const onPointerUp = () => {
+        isDragging = false;
+      };
+
+      mount.addEventListener("pointerdown", onPointerDown);
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+
+      // Resize Handler
+      const handleResize = () => {
+        const w = mount.clientWidth || 420;
+        const h = mount.clientHeight || 480;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        // Slightly widen distance on narrow screens so phone never clips
+        camera.position.z = w < 440 ? 8.3 : 7.5;
+      };
+      handleResize();
+      window.addEventListener("resize", handleResize);
+
+      // WebGL context loss resilience
+      renderer.domElement.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        fallbackEl?.classList.remove("hidden");
+      });
+      renderer.domElement.addEventListener("webglcontextrestored", () => {
+        fallbackEl?.classList.add("hidden");
+      });
+
+      // Pre-warm shaders on real GPUs
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      // Hide loading fallback once ready
+      fallbackEl?.classList.add("hidden");
+
+      // Animation Loop with Software-WebGL afterDraw Pacing
+      let frameId = 0;
+      let lastTime = performance.now();
+      let elapsed = 0;
+
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        if (gl && typeof gl.fenceSync === "function") {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (state === gl.UNSIGNALED) {
+              frameId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              frameId = window.setTimeout(cb, 80);
+            }
+          };
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          frameId = window.setTimeout(cb, 90);
+        }
+      }
+
+      function tick(now) {
+        const ts = typeof now === "number" ? now : performance.now();
+        const delta = Math.min((ts - lastTime) / 1000, 0.05);
+        lastTime = ts;
+        elapsed += delta;
+
+        if (!isDragging && !reducedMotion) {
+          targetRotY += delta * 0.28;
+        }
+
+        currentRotY = THREE.MathUtils.damp(currentRotY, targetRotY, 6, delta);
+        currentRotX = THREE.MathUtils.damp(currentRotX, targetRotX, 6, delta);
+
+        phoneGroup.rotation.y = currentRotY;
+        phoneGroup.rotation.x = currentRotX;
+        phoneGroup.position.y = reducedMotion ? 0 : Math.sin(elapsed * 1.45) * 0.11;
+
+        atelierGroup.rotation.y = reducedMotion ? 0.2 : -elapsed * 0.18;
+        atelierGroup.rotation.z = reducedMotion ? 0 : Math.sin(elapsed * 0.5) * 0.08;
+
+        renderer.render(scene, camera);
+
+        if (reducedMotion) return;
+        if (isSoftwareGl) {
+          afterDraw(() => tick(performance.now()));
+        } else {
+          frameId = requestAnimationFrame(tick);
+        }
+      }
+
+      tick(performance.now());
+
+      window.addEventListener("beforeunload", () => {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        renderer.dispose();
+        envRT.dispose();
+        screenTex.dispose();
+        shadowTex.dispose();
+      });
+    }
+
+    init3D();
+  </script>
+</body>
+</html>
