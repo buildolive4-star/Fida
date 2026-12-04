@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
-export const IOS_PROFILE_DOWNLOAD_PATH = '/download/IFDA-iOS-App.mobileconfig';
+export const IOS_PROFILE_DOWNLOAD_PATH = './IFDA-iOS-App.mobileconfig';
 
 export const PWAInstallButton: React.FC<{ variant?: 'drawer' | 'compact' }> = ({
   variant = 'drawer',

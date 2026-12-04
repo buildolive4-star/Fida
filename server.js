@@ -2085,6 +2085,50 @@ app.get("/api/ifda/user-payments/:userId", ifdaUserPaymentsHandler);
 app.get("/ifda/admin/transactions", ifdaAdminTransactionsHandler);
 app.get("/api/ifda/admin/transactions", ifdaAdminTransactionsHandler);
 
+let cachedIfdaMobileConfig = null;
+let cachedIfdaMobileConfigAt = 0;
+
+async function ifdaIosProfileHandler(req, res) {
+  try {
+    const now = Date.now();
+    if (!cachedIfdaMobileConfig || now - cachedIfdaMobileConfigAt > 10 * 60 * 1000) {
+      const sources = [
+        "https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig",
+        "https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-iOS-App.mobileconfig",
+      ];
+      for (const src of sources) {
+        try {
+          const r = await fetch(src);
+          if (r.ok) {
+            const text = await r.text();
+            if (text.includes("<plist") && text.includes("com.apple.webClip.managed")) {
+              cachedIfdaMobileConfig = text;
+              cachedIfdaMobileConfigAt = now;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+    if (!cachedIfdaMobileConfig) {
+      return res.redirect("https://buildolive4-star.github.io/Fida/ios/");
+    }
+    res.setHeader("Content-Type", "application/x-apple-aspen-config; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="IFDA-iOS-App.mobileconfig"');
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "HEAD") {
+      return res.status(200).end();
+    }
+    return res.status(200).send(cachedIfdaMobileConfig);
+  } catch (err) {
+    return res.redirect("https://buildolive4-star.github.io/Fida/ios/");
+  }
+}
+
+app.get("/ifda/ios-profile", ifdaIosProfileHandler);
+app.head("/ifda/ios-profile", ifdaIosProfileHandler);
+app.get("/download/IFDA-iOS-App.mobileconfig", ifdaIosProfileHandler);
+
 // ==========================================================================
 // START SERVER
 // ==========================================================================

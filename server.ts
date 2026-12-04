@@ -898,7 +898,7 @@ app.get('/copy-server', (_req: Request, res: Response) => {
 const ANDROID_APK_DOWNLOAD_URL =
   'https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk';
 
-app.get('/download/IFDA-iOS-App.mobileconfig', (_req: Request, res: Response) => {
+function handleIosProfileDownload(_req: Request, res: Response) {
   const candidates = [
     path.resolve(__dirname, 'public', 'IFDA-iOS-App.mobileconfig'),
     path.resolve(__dirname, 'dist', 'IFDA-iOS-App.mobileconfig'),
@@ -911,7 +911,10 @@ app.get('/download/IFDA-iOS-App.mobileconfig', (_req: Request, res: Response) =>
   res.setHeader('Content-Disposition', 'attachment; filename="IFDA-iOS-App.mobileconfig"');
   res.setHeader('Cache-Control', 'no-store');
   return res.sendFile(filePath);
-});
+}
+
+app.get('/download/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
+app.get('/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
 
 app.get('/ios', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

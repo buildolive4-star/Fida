@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#A50050" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IFDA App" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../pwa-192x192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
+  <title>Download IFDA App for iPhone (iOS)</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0; padding: 20px 16px 36px; min-height: 100dvh;
+      background: radial-gradient(circle at 20% 0%, #3a0b24 0%, #140910 55%, #0b090c 100%);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      width: 100%; max-width: 440px; background: #ffffff; color: #181818;
+      border-radius: 26px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+      border: 1.5px solid rgba(212,160,23,0.45);
+    }
+    .hero {
+      background: linear-gradient(135deg, #1b0a14 0%, #4d082b 65%, #a50050 100%);
+      padding: 26px 22px 22px; text-align: center; color: #fff;
+    }
+    .icon-wrap {
+      width: 82px; height: 82px; margin: 0 auto 14px; border-radius: 20px; overflow: hidden;
+      border: 2px solid #d4a017; background: #0b090c; box-shadow: 0 12px 28px rgba(0,0,0,0.38);
+    }
+    .icon-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hero h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
+    .hero p { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.82); }
+    .body { padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+    .primary-btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; padding: 15px 18px; border-radius: 15px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #a50050 0%, #840040 100%);
+      color: #fff; font-size: 15px; font-weight: 800; text-decoration: none;
+      box-shadow: 0 10px 24px rgba(165,0,80,0.32);
+    }
+    .primary-btn:active { transform: scale(0.985); }
+    .box {
+      background: #faf7f9; border: 1px solid rgba(165,0,80,0.14); border-radius: 16px; padding: 14px 15px;
+    }
+    .box h2 { margin: 0 0 10px; font-size: 12.5px; font-weight: 800; color: #a50050; text-transform: uppercase; letter-spacing: 0.05em; }
+    .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #2b2b2b; line-height: 1.4; }
+    .steps li { display: flex; gap: 10px; align-items: flex-start; }
+    .num {
+      flex: 0 0 22px; height: 22px; border-radius: 999px; background: #a50050; color: #fff;
+      font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
+    }
+    .divider {
+      display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700;
+      color: #777; text-transform: uppercase; letter-spacing: 0.08em;
+    }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(0,0,0,0.1); }
+    .secondary-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 13px 16px; border-radius: 14px;
+      background: #181818; color: #fff; font-size: 13.5px; font-weight: 700; text-decoration: none;
+    }
+    .note {
+      font-size: 11.5px; color: #555; text-align: center; line-height: 1.45; margin: 0;
+    }
+    .note strong { color: #181818; }
+    .footer-link {
+      text-align: center; font-size: 12px; color: #a50050; font-weight: 700; text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header class="hero">
+      <div class="icon-wrap">
+        <img src="../apple-touch-icon.png" alt="IFDA App Icon" />
+      </div>
+      <h1>IFDA Student App for iPhone</h1>
+      <p>Official Full-Screen iOS App &middot; Never Expires &middot; Razorpay Ready</p>
+    </header>
+    <div class="body">
+      <a id="profileBtn" class="primary-btn" href="../IFDA-iOS-App.mobileconfig">
+        <span>Download for iPhone (iOS Profile)</span>
+      </a>
+
+      <section class="box">
+        <h2>Option 1: 3-Step iPhone Setup (Safari)</h2>
+        <ol class="steps">
+          <li><span class="num">1</span><span>Open this page in <strong>Apple Safari</strong>, tap <strong>Download for iPhone</strong> above, and tap <strong>Allow</strong>.</span></li>
+          <li><span class="num">2</span><span>Open iPhone <strong>Settings</strong> &rarr; tap <strong>Profile Downloaded</strong> (or <em>General &rarr; VPN &amp; Device Management</em>).</span></li>
+          <li><span class="num">3</span><span>Tap <strong>Install</strong> (enter iPhone passcode) &rarr; the official <strong>IFDA App</strong> icon appears on your Home Screen.</span></li>
+        </ol>
+      </section>
+
+      <div class="divider">or install in 5 seconds via Safari</div>
+
+      <a class="secondary-btn" href="../">
+        <span>Open IFDA App &rarr; Share &rarr; Add to Home Screen</span>
+      </a>
+
+      <p class="note">
+        <strong>Instant Alternative:</strong> Tap the black button above in <strong>Safari</strong>, tap the <strong>Share</strong> icon at the bottom, and choose <strong>Add to Home Screen</strong>.
+      </p>
+
+      <a class="footer-link" href="../download/">Looking for Android APK? View All Downloads &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById("profileBtn");
+      if (!btn) return;
+      // Prefer Apple MIME-type server endpoint when available so iOS Safari pops up the Profile Allow dialog immediately.
+      var mimeEndpoint = "https://jaiambey.shop/ifda/ios-profile";
+      fetch(mimeEndpoint, { method: "HEAD", mode: "cors" })
+        .then(function (r) {
+          if (r.ok) {
+            btn.href = mimeEndpoint;
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>

@@ -41,6 +41,7 @@ jobs:
         run: npm run build
         env:
           GITHUB_ACTIONS: "true"
+          VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
 
       - name: Ensure .nojekyll for GitHub Pages
         run: touch dist/.nojekyll
