@@ -16,6 +16,7 @@ import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/mockData';
 import { FIREBASE_AUTH_PROVIDERS_URL } from '../firebase';
 import { IfdaLogoMark, SafeImage } from '../components/AppChrome';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 /* ============================================================
    SCREEN 1: ANIMATED WELCOME INTERFACE (SPLASH SCREEN)
@@ -444,7 +445,8 @@ export const LoginPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="mt-6 pt-5 border-t border-black/[0.06] text-center">
+        <div className="mt-6 pt-5 border-t border-black/[0.06] space-y-3 text-center">
+          <PWAInstallButton variant="drawer" />
           <button
             type="button"
             onClick={() => navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate')}

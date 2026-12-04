@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScreenGuard } from './components/ScreenGuard';
 import { ChromePaymentModal } from './components/ChromePaymentModal';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import {
   BottomNavBar,
   MainHeader,
@@ -150,6 +151,7 @@ const AppRouter: React.FC = () => {
       <div className="min-h-[100dvh] w-full bg-[#F6F1F4] ifda-protected-surface">
         <main className="min-h-[100dvh] w-full flex flex-col">{renderScreen()}</main>
         <ToastBanner />
+        <OfflineIndicator />
         <ScreenGuard />
       </div>
     );
@@ -190,6 +192,9 @@ const AppRouter: React.FC = () => {
 
         {/* External Chrome Payment Waiting Overlay */}
         <ChromePaymentModal />
+
+        {/* PWA Offline Connectivity Indicator */}
+        <OfflineIndicator />
       </div>
     </div>
   );

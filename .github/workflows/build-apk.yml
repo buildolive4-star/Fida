@@ -351,20 +351,23 @@ jobs:
           path: server.js
           retention-days: 30
 
-      - name: Publish Direct APK & server.js Download in GitHub Releases
+      - name: Publish Direct APK, iOS Profile & server.js Download in GitHub Releases
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: IFDA Student App (Direct APK + server.js Download)
+          name: IFDA Student App (Android APK + iOS Profile + server.js)
           body: |
             ## Direct Downloads (1-Tap)
             - **Android App APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
+            - **iPhone (iOS) App Profile**: https://ais-pre-oyrmv72gw7vihswc6j2uek-839176231070.asia-southeast1.run.app/download/IFDA-iOS-App.mobileconfig
+            - **iPhone Guided Setup Page**: https://ais-pre-oyrmv72gw7vihswc6j2uek-839176231070.asia-southeast1.run.app/ios
             - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
 
-            Tap the APK link on your Android phone to download and install directly.
+            Tap the Android APK link on Android or the iPhone Profile link in Safari on iOS to install directly.
           files: |
             IFDA-Student-App.apk
+            public/IFDA-iOS-App.mobileconfig
             server.js
           make_latest: true
 
@@ -374,7 +377,9 @@ jobs:
             echo "## IFDA Direct Download Links"
             echo ""
             echo "- **Download Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
+            echo "- **Download iPhone Profile (`IFDA-iOS-App.mobileconfig`)**: https://ais-pre-oyrmv72gw7vihswc6j2uek-839176231070.asia-southeast1.run.app/download/IFDA-iOS-App.mobileconfig"
+            echo "- **iPhone Setup Guide Page**: https://ais-pre-oyrmv72gw7vihswc6j2uek-839176231070.asia-southeast1.run.app/ios"
             echo "- **Download Payment Server (`server.js`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/server.js"
             echo ""
-            echo "You can also download both files from the **Artifacts** section at the bottom of this workflow run."
+            echo "You can also download files from the **Artifacts** section at the bottom of this workflow run."
           } >> "$GITHUB_STEP_SUMMARY"

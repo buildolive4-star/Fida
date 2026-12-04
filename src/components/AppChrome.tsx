@@ -32,6 +32,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/mockData';
 import { BottomTabId, ScreenId } from '../types/app';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const SafeImage: React.FC<{
   src: string;
@@ -177,6 +178,8 @@ export const MainHeader: React.FC = () => {
             <Smartphone className="w-3.5 h-3.5" />
             {settings.mobileFrameMode ? 'Full View' : '390px Mobile'}
           </button>
+
+          <PWAInstallButton variant="compact" />
 
           <button
             type="button"
@@ -419,6 +422,7 @@ export const NavigationDrawer: React.FC = () => {
 
             {/* Footer Actions */}
             <div className="p-3 border-t border-black/[0.06] space-y-1.5">
+              <PWAInstallButton variant="drawer" />
               {adminRole !== 'none' ? (
                 <button
                   type="button"
