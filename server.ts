@@ -895,9 +895,6 @@ app.get('/copy-server', (_req: Request, res: Response) => {
 </html>`);
 });
 
-const ANDROID_APK_DOWNLOAD_URL =
-  'https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk';
-
 function handleIosProfileDownload(_req: Request, res: Response) {
   const candidates = [
     path.resolve(__dirname, 'public', 'IFDA-iOS-App.mobileconfig'),
@@ -916,216 +913,27 @@ function handleIosProfileDownload(_req: Request, res: Response) {
 app.get('/download/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
 app.get('/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
 
-app.get('/ios', (_req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#A50050" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="IFDA App" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-  <title>Download IFDA App for iPhone (iOS)</title>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
-    body {
-      margin: 0; padding: 20px 16px 36px; min-height: 100dvh;
-      background: radial-gradient(circle at 20% 0%, #3a0b24 0%, #140910 55%, #0b090c 100%);
-      color: #fff; display: flex; align-items: center; justify-content: center;
+function serveStaticSubpage(subDir: 'ios' | 'download') {
+  return (req: Request, res: Response) => {
+    if (!req.path.endsWith('/')) {
+      return res.redirect(302, `${req.path}/`);
     }
-    .card {
-      width: 100%; max-width: 440px; background: #ffffff; color: #181818;
-      border-radius: 26px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-      border: 1.5px solid rgba(212,160,23,0.45);
+    const candidates = [
+      path.resolve(__dirname, 'public', subDir, 'index.html'),
+      path.resolve(__dirname, 'dist', subDir, 'index.html'),
+    ];
+    const filePath = candidates.find((p) => fs.existsSync(p));
+    if (!filePath) {
+      return res.status(404).send(`${subDir}/index.html not found`);
     }
-    .hero {
-      background: linear-gradient(135deg, #1b0a14 0%, #4d082b 65%, #a50050 100%);
-      padding: 26px 22px 22px; text-align: center; color: #fff;
-    }
-    .icon-wrap {
-      width: 82px; height: 82px; margin: 0 auto 14px; border-radius: 20px; overflow: hidden;
-      border: 2px solid #d4a017; background: #0b090c; box-shadow: 0 12px 28px rgba(0,0,0,0.38);
-    }
-    .icon-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .hero h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
-    .hero p { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.82); }
-    .body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-    .primary-btn {
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      width: 100%; padding: 15px 18px; border-radius: 15px; border: none; cursor: pointer;
-      background: linear-gradient(135deg, #a50050 0%, #840040 100%);
-      color: #fff; font-size: 15px; font-weight: 800; text-decoration: none;
-      box-shadow: 0 10px 24px rgba(165,0,80,0.32);
-    }
-    .primary-btn:active { transform: scale(0.985); }
-    .box {
-      background: #faf7f9; border: 1px solid rgba(165,0,80,0.14); border-radius: 16px; padding: 14px 15px;
-    }
-    .box h2 { margin: 0 0 10px; font-size: 13px; font-weight: 800; color: #a50050; text-transform: uppercase; letter-spacing: 0.05em; }
-    .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #2b2b2b; line-height: 1.4; }
-    .steps li { display: flex; gap: 10px; align-items: flex-start; }
-    .num {
-      flex: 0 0 22px; height: 22px; border-radius: 999px; background: #a50050; color: #fff;
-      font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
-    }
-    .divider {
-      display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700;
-      color: #777; text-transform: uppercase; letter-spacing: 0.08em;
-    }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(0,0,0,0.1); }
-    .secondary-btn {
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-      width: 100%; padding: 13px 16px; border-radius: 14px;
-      background: #181818; color: #fff; font-size: 13.5px; font-weight: 700; text-decoration: none;
-    }
-    .note {
-      font-size: 11.5px; color: #555; text-align: center; line-height: 1.45; margin: 0;
-    }
-    .note strong { color: #181818; }
-    .footer-link {
-      text-align: center; font-size: 12px; color: #a50050; font-weight: 700; text-decoration: none;
-    }
-  </style>
-</head>
-<body>
-  <main class="card">
-    <header class="hero">
-      <div class="icon-wrap">
-        <img src="/apple-touch-icon.png" alt="IFDA App Icon" />
-      </div>
-      <h1>IFDA Student App for iPhone</h1>
-      <p>Official Full-Screen iOS App &middot; Never Expires &middot; Razorpay Ready</p>
-    </header>
-    <div class="body">
-      <a class="primary-btn" href="/download/IFDA-iOS-App.mobileconfig">
-        <span>Download for iPhone (iOS Profile)</span>
-      </a>
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(filePath);
+  };
+}
 
-      <section class="box">
-        <h2>3-Step iPhone Setup (Safari)</h2>
-        <ol class="steps">
-          <li><span class="num">1</span><span>Tap <strong>Download for iPhone</strong> above in <strong>Safari</strong>, then tap <strong>Allow</strong> when iOS asks to download the configuration profile.</span></li>
-          <li><span class="num">2</span><span>Open iPhone <strong>Settings</strong> &rarr; tap <strong>Profile Downloaded</strong> (or <em>General &rarr; VPN &amp; Device Management</em>).</span></li>
-          <li><span class="num">3</span><span>Tap <strong>Install</strong> (enter iPhone passcode) &rarr; the official <strong>IFDA App</strong> icon appears on your Home Screen.</span></li>
-        </ol>
-      </section>
-
-      <div class="divider">or install directly in Safari</div>
-
-      <a class="secondary-btn" href="/">
-        <span>Open IFDA App &rarr; Share &rarr; Add to Home Screen</span>
-      </a>
-
-      <p class="note">
-        <strong>Tip:</strong> For best results on iPhone/iPad, open this link in <strong>Apple Safari</strong>. Works on all iOS versions with zero 7-day expiry.
-      </p>
-
-      <a class="footer-link" href="/download">Looking for Android APK? View All Downloads &rarr;</a>
-    </div>
-  </main>
-</body>
-</html>`);
-});
-
-app.get('/download', (_req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#A50050" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-  <title>Download IFDA Student App (Android &amp; iOS)</title>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
-    body {
-      margin: 0; padding: 20px 16px 36px; min-height: 100dvh;
-      background: radial-gradient(circle at 20% 0%, #3a0b24 0%, #140910 55%, #0b090c 100%);
-      color: #fff; display: flex; align-items: center; justify-content: center;
-    }
-    .card {
-      width: 100%; max-width: 460px; background: #ffffff; color: #181818;
-      border-radius: 26px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-      border: 1.5px solid rgba(212,160,23,0.45);
-    }
-    .hero {
-      background: linear-gradient(135deg, #1b0a14 0%, #4d082b 65%, #a50050 100%);
-      padding: 28px 22px 24px; text-align: center; color: #fff;
-    }
-    .icon-wrap {
-      width: 84px; height: 84px; margin: 0 auto 14px; border-radius: 20px; overflow: hidden;
-      border: 2px solid #d4a017; background: #0b090c; box-shadow: 0 12px 28px rgba(0,0,0,0.38);
-    }
-    .icon-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .hero h1 { margin: 0; font-size: 22px; font-weight: 800; }
-    .hero p { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.82); }
-    .body { padding: 22px 20px; display: flex; flex-direction: column; gap: 13px; }
-    .btn {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-      width: 100%; padding: 15px 18px; border-radius: 16px; text-decoration: none;
-      font-weight: 800; font-size: 15px; text-align: center;
-    }
-    .btn small { font-size: 11.5px; font-weight: 500; opacity: 0.88; }
-    .btn.android {
-      background: linear-gradient(135deg, #a50050 0%, #840040 100%); color: #fff;
-      box-shadow: 0 10px 24px rgba(165,0,80,0.28);
-    }
-    .btn.ios {
-      background: #181818; color: #fff; border: 1.5px solid #d4a017;
-      box-shadow: 0 10px 24px rgba(0,0,0,0.18);
-    }
-    .btn.web {
-      background: #f9e4ef; color: #a50050; font-size: 13.5px; padding: 12px 16px;
-    }
-    .ios-links {
-      display: flex; justify-content: center; gap: 14px; font-size: 12px; margin-top: 2px;
-    }
-    .ios-links a { color: #a50050; font-weight: 700; text-decoration: none; }
-    .meta { font-size: 11.5px; color: #555; text-align: center; margin: 4px 0 0; line-height: 1.45; }
-  </style>
-</head>
-<body>
-  <main class="card">
-    <header class="hero">
-      <div class="icon-wrap">
-        <img src="/apple-touch-icon.png" alt="IFDA App Logo" />
-      </div>
-      <h1>IFDA Student App</h1>
-      <p>Institute of Fashion Design &amp; Art &middot; Official Mobile App</p>
-    </header>
-    <div class="body">
-      <a class="btn android" href="${ANDROID_APK_DOWNLOAD_URL}">
-        <span>Download for Android (APK)</span>
-        <small>Direct 1-Tap APK Download &middot; Android 8+</small>
-      </a>
-
-      <a class="btn ios" href="/download/IFDA-iOS-App.mobileconfig">
-        <span>Download for iPhone (iOS)</span>
-        <small>Official iOS Profile (.mobileconfig) &middot; Full-Screen App</small>
-      </a>
-
-      <div class="ios-links">
-        <a href="/ios">iPhone Setup Guide (3 Steps) &rarr;</a>
-      </div>
-
-      <a class="btn web" href="/">
-        <span>Open Web App (Safari / Chrome PWA)</span>
-      </a>
-
-      <p class="meta">
-        Live Classes &middot; Courses &middot; Certificates &middot; Secure Razorpay Payments
-      </p>
-    </div>
-  </main>
-</body>
-</html>`);
-});
+app.get(['/ios', '/ios/'], serveStaticSubpage('ios'));
+app.get(['/download', '/download/'], serveStaticSubpage('download'));
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

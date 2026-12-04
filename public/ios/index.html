@@ -3,124 +3,373 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#A50050" />
+  <title>IFDA Student App for iPhone (iOS) — Official Setup</title>
+  <meta name="theme-color" content="#09070B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IFDA App" />
   <link rel="icon" type="image/png" sizes="192x192" href="../pwa-192x192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
-  <title>Download IFDA App for iPhone (iOS)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --bg-canvas: #09070b;
+      --bg-surface: #130e14;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-gold: rgba(212, 160, 23, 0.34);
+      --text-primary: #faf6f8;
+      --text-secondary: #c8bcc3;
+      --text-muted: #978a92;
+      --accent-crimson: #a50050;
+      --accent-crimson-hover: #be0a61;
+      --accent-gold-soft: #f0d27a;
+      --font-display: "Cormorant Garamond", Georgia, serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
     body {
-      margin: 0; padding: 20px 16px 36px; min-height: 100dvh;
-      background: radial-gradient(circle at 20% 0%, #3a0b24 0%, #140910 55%, #0b090c 100%);
-      color: #fff; display: flex; align-items: center; justify-content: center;
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-body);
+      background:
+        radial-gradient(760px 480px at 50% 0%, rgba(165, 0, 80, 0.28), transparent 64%),
+        radial-gradient(500px 360px at 85% 90%, rgba(212, 160, 23, 0.12), transparent 60%),
+        var(--bg-canvas);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
     }
-    .card {
-      width: 100%; max-width: 440px; background: #ffffff; color: #181818;
-      border-radius: 26px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-      border: 1.5px solid rgba(212,160,23,0.45);
+
+    a { color: inherit; text-decoration: none; }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-gold-soft);
+      outline-offset: 3px;
     }
+
+    .topbar {
+      border-bottom: 1px solid var(--border-hairline);
+      background: rgba(9, 7, 11, 0.92);
+    }
+
+    .topbar-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-gold);
+      display: block;
+    }
+
+    .back-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: color 180ms var(--ease-out);
+    }
+
+    .back-link:hover { color: var(--accent-gold-soft); }
+
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 18px 48px;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-gold);
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+    }
+
     .hero {
-      background: linear-gradient(135deg, #1b0a14 0%, #4d082b 65%, #a50050 100%);
-      padding: 26px 22px 22px; text-align: center; color: #fff;
+      padding: 32px 24px 26px;
+      text-align: center;
+      background: linear-gradient(155deg, rgba(165, 0, 80, 0.34) 0%, rgba(19, 14, 20, 0.96) 72%);
+      border-bottom: 1px solid var(--border-hairline);
+      perspective: 900px;
     }
-    .icon-wrap {
-      width: 82px; height: 82px; margin: 0 auto 14px; border-radius: 20px; overflow: hidden;
-      border: 2px solid #d4a017; background: #0b090c; box-shadow: 0 12px 28px rgba(0,0,0,0.38);
+
+    .emblem-3d {
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 18px;
+      border-radius: 24px;
+      padding: 3px;
+      background: linear-gradient(135deg, #f3d683 0%, #b37e10 52%, #f7e3a5 100%);
+      box-shadow:
+        0 20px 44px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.14);
+      transform-style: preserve-3d;
+      transition: transform 220ms var(--ease-out);
     }
-    .icon-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .hero h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
-    .hero p { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.82); }
-    .body { padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+
+    .emblem-3d img {
+      width: 100%;
+      height: 100%;
+      border-radius: 21px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .kicker {
+      font-size: 12.5px;
+      color: var(--accent-gold-soft);
+      margin: 0 0 8px;
+      font-weight: 500;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 5vw, 2.45rem);
+      font-weight: 700;
+      line-height: 1.08;
+      text-wrap: balance;
+    }
+
+    .hero p.sub {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .body {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
     .primary-btn {
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      width: 100%; padding: 15px 18px; border-radius: 15px; border: none; cursor: pointer;
-      background: linear-gradient(135deg, #a50050 0%, #840040 100%);
-      color: #fff; font-size: 15px; font-weight: 800; text-decoration: none;
-      box-shadow: 0 10px 24px rgba(165,0,80,0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 54px;
+      padding: 14px 20px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #b30558 0%, #870042 100%);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 32px rgba(165, 0, 80, 0.34);
+      transition: transform 180ms var(--ease-out), filter 180ms var(--ease-out);
     }
-    .primary-btn:active { transform: scale(0.985); }
-    .box {
-      background: #faf7f9; border: 1px solid rgba(165,0,80,0.14); border-radius: 16px; padding: 14px 15px;
+
+    .primary-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
     }
-    .box h2 { margin: 0 0 10px; font-size: 12.5px; font-weight: 800; color: #a50050; text-transform: uppercase; letter-spacing: 0.05em; }
-    .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #2b2b2b; line-height: 1.4; }
-    .steps li { display: flex; gap: 10px; align-items: flex-start; }
+
+    .steps-block h2 {
+      margin: 0 0 14px;
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .steps li {
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 12px;
+      align-items: start;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .steps li strong { color: var(--text-primary); }
+
     .num {
-      flex: 0 0 22px; height: 22px; border-radius: 999px; background: #a50050; color: #fff;
-      font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: rgba(212, 160, 23, 0.14);
+      border: 1px solid var(--border-gold);
+      color: var(--accent-gold-soft);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
     }
+
     .divider {
-      display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700;
-      color: #777; text-transform: uppercase; letter-spacing: 0.08em;
+      height: 1px;
+      background: var(--border-hairline);
     }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(0,0,0,0.1); }
+
     .secondary-btn {
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-      width: 100%; padding: 13px 16px; border-radius: 14px;
-      background: #181818; color: #fff; font-size: 13.5px; font-weight: 700; text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-gold);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 700;
+      transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
     }
+
+    .secondary-btn:hover {
+      background: #1b131d;
+      border-color: var(--accent-gold-soft);
+    }
+
     .note {
-      font-size: 11.5px; color: #555; text-align: center; line-height: 1.45; margin: 0;
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.55;
     }
-    .note strong { color: #181818; }
-    .footer-link {
-      text-align: center; font-size: 12px; color: #a50050; font-weight: 700; text-decoration: none;
-    }
+
+    .note strong { color: var(--text-secondary); }
   </style>
 </head>
 <body>
-  <main class="card">
-    <header class="hero">
-      <div class="icon-wrap">
-        <img src="../apple-touch-icon.png" alt="IFDA App Icon" />
-      </div>
-      <h1>IFDA Student App for iPhone</h1>
-      <p>Official Full-Screen iOS App &middot; Never Expires &middot; Razorpay Ready</p>
-    </header>
-    <div class="body">
-      <a id="profileBtn" class="primary-btn" href="../IFDA-iOS-App.mobileconfig">
-        <span>Download for iPhone (iOS Profile)</span>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../download/">
+        <img src="../apple-touch-icon.png" alt="IFDA Emblem" referrerPolicy="no-referrer" />
+        <span>IFDA</span>
       </a>
-
-      <section class="box">
-        <h2>Option 1: 3-Step iPhone Setup (Safari)</h2>
-        <ol class="steps">
-          <li><span class="num">1</span><span>Open this page in <strong>Apple Safari</strong>, tap <strong>Download for iPhone</strong> above, and tap <strong>Allow</strong>.</span></li>
-          <li><span class="num">2</span><span>Open iPhone <strong>Settings</strong> &rarr; tap <strong>Profile Downloaded</strong> (or <em>General &rarr; VPN &amp; Device Management</em>).</span></li>
-          <li><span class="num">3</span><span>Tap <strong>Install</strong> (enter iPhone passcode) &rarr; the official <strong>IFDA App</strong> icon appears on your Home Screen.</span></li>
-        </ol>
-      </section>
-
-      <div class="divider">or install in 5 seconds via Safari</div>
-
-      <a class="secondary-btn" href="../">
-        <span>Open IFDA App &rarr; Share &rarr; Add to Home Screen</span>
-      </a>
-
-      <p class="note">
-        <strong>Instant Alternative:</strong> Tap the black button above in <strong>Safari</strong>, tap the <strong>Share</strong> icon at the bottom, and choose <strong>Add to Home Screen</strong>.
-      </p>
-
-      <a class="footer-link" href="../download/">Looking for Android APK? View All Downloads &rarr;</a>
+      <a class="back-link" href="../download/">&larr; All Downloads (Android &amp; iOS)</a>
     </div>
+  </header>
+
+  <main>
+    <article class="shell">
+      <header class="hero" id="tilt-zone">
+        <div class="emblem-3d" id="emblem-3d">
+          <img src="../apple-touch-icon.png" alt="IFDA Official App Icon" referrerPolicy="no-referrer" />
+        </div>
+        <p class="kicker">Official iOS Install &middot; Never Expires &middot; Razorpay Ready</p>
+        <h1>IFDA Student App for iPhone</h1>
+        <p class="sub">Install the full-screen IFDA atelier icon directly on your Home Screen.</p>
+      </header>
+
+      <div class="body">
+        <a id="profileBtn" class="primary-btn" href="../IFDA-iOS-App.mobileconfig">
+          <span>Download for iPhone (iOS Profile)</span>
+        </a>
+
+        <section class="steps-block">
+          <h2>01. Three-Step Setup in Apple Safari</h2>
+          <ol class="steps">
+            <li>
+              <span class="num">01</span>
+              <span>Open this page in <strong>Apple Safari</strong>, tap <strong>Download for iPhone</strong> above, and tap <strong>Allow</strong> when prompted.</span>
+            </li>
+            <li>
+              <span class="num">02</span>
+              <span>Open iPhone <strong>Settings</strong> &rarr; tap <strong>Profile Downloaded</strong> (or <em>General &rarr; VPN &amp; Device Management</em>).</span>
+            </li>
+            <li>
+              <span class="num">03</span>
+              <span>Tap <strong>Install</strong> &rarr; enter your passcode &rarr; the official <strong>IFDA App</strong> icon appears permanently on your Home Screen.</span>
+            </li>
+          </ol>
+        </section>
+
+        <div class="divider" role="separator"></div>
+
+        <a class="secondary-btn" href="../">
+          <span>Zero-Warning Safari Install &rarr; Add to Home Screen</span>
+        </a>
+
+        <p class="note">
+          <strong>5-Second Alternative:</strong> Tap the button above in <strong>Apple Safari</strong>, tap the bottom <strong>Share</strong> icon, and select <strong>Add to Home Screen</strong>.
+        </p>
+      </div>
+    </article>
   </main>
 
   <script>
     (function () {
       var btn = document.getElementById("profileBtn");
-      if (!btn) return;
-      // Prefer Apple MIME-type server endpoint when available so iOS Safari pops up the Profile Allow dialog immediately.
-      var mimeEndpoint = "https://jaiambey.shop/ifda/ios-profile";
-      fetch(mimeEndpoint, { method: "HEAD", mode: "cors" })
-        .then(function (r) {
-          if (r.ok) {
-            btn.href = mimeEndpoint;
-          }
-        })
-        .catch(function () {});
+      if (btn) {
+        var mimeEndpoint = "https://jaiambey.shop/ifda/ios-profile";
+        fetch(mimeEndpoint, { method: "HEAD", mode: "cors" })
+          .then(function (r) {
+            if (r.ok) btn.href = mimeEndpoint;
+          })
+          .catch(function () {});
+      }
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      var zone = document.getElementById("tilt-zone");
+      var emblem = document.getElementById("emblem-3d");
+      if (!zone || !emblem) return;
+
+      zone.addEventListener("pointermove", function (e) {
+        var rect = zone.getBoundingClientRect();
+        var x = (e.clientX - rect.left) / rect.width - 0.5;
+        var y = (e.clientY - rect.top) / rect.height - 0.5;
+        emblem.style.transform =
+          "rotateY(" + (x * 26).toFixed(1) + "deg) rotateX(" + (-y * 22).toFixed(1) + "deg) translateZ(10px)";
+      });
+
+      zone.addEventListener("pointerleave", function () {
+        emblem.style.transform = "rotateY(0deg) rotateX(0deg) translateZ(0px)";
+      });
     })();
   </script>
 </body>

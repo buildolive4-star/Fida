@@ -158,9 +158,16 @@ jobs:
                   1,
               )
 
+          if 'android:allowBackup="true"' in xml:
+              xml = xml.replace('android:allowBackup="true"', 'android:allowBackup="false"', 1)
+          elif 'android:allowBackup=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:allowBackup="false"', 1)
+
+          xml = xml.replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="false"')
+
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
-          print("Patched AndroidManifest.xml with CAMERA, Chrome query, and ifda:// deep-link filter.")
+          print("Patched AndroidManifest.xml with CAMERA, Chrome query, allowBackup=false, and ifda:// deep-link filter.")
           PY
 
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
@@ -330,14 +337,103 @@ jobs:
           }
           EOF
 
-      - name: Build installable Android APK
+      - name: Configure Release Versioning & Hardened Release Build
         run: |
+          python3 - <<'PY'
+          import os, re
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              txt = f.read()
+
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          version_code = 10 + run_num
+          version_name = f"1.0.{run_num}"
+
+          txt = re.sub(r"versionCode\s+\d+", f"versionCode {version_code}", txt, count=1)
+          txt = re.sub(r'versionName\s+"[^"]+"', f'versionName "{version_name}"', txt, count=1)
+
+          if "debuggable false" not in txt:
+              txt = re.sub(
+                  r"(release\s*\{)",
+                  r"\1\n            debuggable false",
+                  txt,
+                  count=1,
+              )
+
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(txt)
+          print(f"Configured release build: versionCode={version_code}, versionName={version_name}, debuggable=false")
+          PY
+
+      - name: Build & Sign Production Release APK (v1 + v2 + v3)
+        id: build_apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../IFDA-Student-App.apk
+          ./gradlew assembleRelease
+          cd ..
 
-      - name: Upload APK Artifact
+          UNSIGNED_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "ERROR: Release APK not found!"
+            exit 1
+          fi
+          echo "Built release APK: $UNSIGNED_APK"
+
+          KEYSTORE_PATH="/tmp/ifda-release.jks"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Using persistent Release Keystore from GitHub Secrets..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            STORE_PASS="${ANDROID_KEYSTORE_PASS}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-ifda-release}"
+            KEY_PASS="${ANDROID_KEY_PASS:-$STORE_PASS}"
+          else
+            echo "Generating RSA-2048 Release Keystore for signed release APK..."
+            STORE_PASS=$(openssl rand -hex 24)
+            KEY_PASS="$STORE_PASS"
+            KEY_ALIAS="ifda-release"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$KEY_ALIAS" \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=IFDA Institute of Fashion Design and Art, OU=Student Portal, O=IFDA, L=New Delhi, ST=Delhi, C=IN"
+          fi
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          echo "Using Android Build Tools: $BUILD_TOOLS"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" /tmp/ifda-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out IFDA-Student-App.apk \
+            /tmp/ifda-aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify --verbose IFDA-Student-App.apk
+          rm -f "$KEYSTORE_PATH" /tmp/ifda-aligned.apk
+
+          SHA256=$(sha256sum IFDA-Student-App.apk | awk '{print $1}')
+          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "Signed Release APK ready (SHA-256: $SHA256)"
+
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: IFDA-Student-App-APK
@@ -351,21 +447,23 @@ jobs:
           path: server.js
           retention-days: 30
 
-      - name: Publish Direct APK, iOS Profile & server.js Download in GitHub Releases
+      - name: Publish Direct Signed APK, iOS Profile & server.js Download in GitHub Releases
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: IFDA Student App (Android APK + iOS Profile + server.js)
+          name: IFDA Student App (Signed Release APK + iOS Profile + server.js)
           body: |
-            ## Direct Downloads (1-Tap)
-            - **Android App APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
+            ## Direct Downloads (Official Signed Release)
+            - **Android Signed Release APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
+            - **All-in-One Official Download Page (Android + iPhone + Zero-Warning PWA)**: https://buildolive4-star.github.io/Fida/download/
             - **iPhone (iOS) Guided Setup Page**: https://buildolive4-star.github.io/Fida/ios/
             - **iPhone (iOS) Direct Profile (`.mobileconfig`)**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig
-            - **All-in-One Download Page (Android + iOS)**: https://buildolive4-star.github.io/Fida/download/
             - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
 
-            Tap the Android APK link on Android or the iPhone link in Safari on iOS to install directly.
+            ### Build Security Info
+            - **Build Type**: Hardened Release (`debuggable=false`, RSA-2048 APK Signature Scheme v1 + v2 + v3, Zipaligned)
+            - **APK SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
           files: |
             IFDA-Student-App.apk
             public/IFDA-iOS-App.mobileconfig
@@ -375,13 +473,13 @@ jobs:
       - name: Print Direct Download Links in Workflow Summary
         run: |
           {
-            echo "## IFDA Direct Download Links"
+            echo "## IFDA Direct Download Links (Signed Release)"
             echo ""
-            echo "- **Download Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
+            echo "- **Download Signed Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
+            echo "- **All-in-One Download Page**: https://buildolive4-star.github.io/Fida/download/"
             echo "- **iPhone (iOS) Setup Page**: https://buildolive4-star.github.io/Fida/ios/"
             echo "- **iPhone (iOS) Profile File**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig"
-            echo "- **All-in-One Download Page**: https://buildolive4-star.github.io/Fida/download/"
             echo "- **Download Payment Server (`server.js`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/server.js"
             echo ""
-            echo "You can also download files from the **Artifacts** section at the bottom of this workflow run."
+            echo "**Release APK SHA-256**: \`${{ steps.build_apk.outputs.apk_sha256 }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
