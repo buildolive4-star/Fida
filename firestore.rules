@@ -85,7 +85,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'name', 'studentId', 'email', 'phone', 'dob', 'gender',
           'fatherName', 'motherName', 'address', 'city', 'state', 'pincode',
-          'qualification', 'batch', 'photo', 'createdAt', 'updatedAt'
+          'qualification', 'batch', 'photo', 'activeSessionId', 'activeDeviceLabel',
+          'createdAt', 'updatedAt'
         ])
         && data.uid == uid
         && isNonEmptyString(data.name, 120)
@@ -103,6 +104,8 @@ service cloud.firestore {
         && isOptionalString(data, 'qualification', 160)
         && isOptionalString(data, 'batch', 120)
         && isOptionalString(data, 'photo', 500)
+        && isOptionalString(data, 'activeSessionId', 80)
+        && isOptionalString(data, 'activeDeviceLabel', 120)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -626,7 +629,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'dob', 'gender', 'fatherName', 'motherName',
               'address', 'city', 'state', 'pincode', 'qualification', 'batch',
-              'photo', 'updatedAt'
+              'photo', 'activeSessionId', 'activeDeviceLabel', 'updatedAt'
             ])
           )
         );

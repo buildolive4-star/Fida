@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SubPageHeader } from '../components/AppChrome';
+import {
+  SIX_MONTH_CURRICULUM,
+  SIX_MONTH_SYLLABUS_ID,
+  SIX_MONTH_SYLLABUS_MATERIAL,
+} from '../data/sixMonthCurriculum';
 
 const MATERIAL_CATEGORIES = [
   'All',
@@ -37,15 +42,20 @@ export const StudyMaterialsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<(typeof MATERIAL_CATEGORIES)[number]>('All');
 
+  const allMaterials = useMemo(() => {
+    const hasOfficial = studyMaterials.some((m) => m.id === SIX_MONTH_SYLLABUS_ID);
+    return hasOfficial ? studyMaterials : [SIX_MONTH_SYLLABUS_MATERIAL, ...studyMaterials];
+  }, [studyMaterials]);
+
   const filtered = useMemo(() => {
-    return studyMaterials.filter((mat) => {
+    return allMaterials.filter((mat) => {
       const catMatch = category === 'All' || mat.category === category;
       const q = search.trim().toLowerCase();
       const qMatch =
         !q || mat.title.toLowerCase().includes(q) || mat.category.toLowerCase().includes(q);
       return catMatch && qMatch;
     });
-  }, [studyMaterials, search, category]);
+  }, [allMaterials, search, category]);
 
   return (
     <div className="min-h-full bg-[#FAF7F9] pb-8">
@@ -147,8 +157,12 @@ export const StudyMaterialsPage: React.FC = () => {
 export const PdfViewerPage: React.FC = () => {
   const { route, studyMaterials, bookmarkedMaterialIds, toggleMaterialBookmark, showToast } =
     useApp();
+  const allMaterials = useMemo(() => {
+    const hasOfficial = studyMaterials.some((m) => m.id === SIX_MONTH_SYLLABUS_ID);
+    return hasOfficial ? studyMaterials : [SIX_MONTH_SYLLABUS_MATERIAL, ...studyMaterials];
+  }, [studyMaterials]);
   const mat =
-    studyMaterials.find((m) => m.id === route.params?.materialId) || studyMaterials[0];
+    allMaterials.find((m) => m.id === route.params?.materialId) || allMaterials[0];
   const [zoom, setZoom] = useState(100);
 
   if (!mat) {
@@ -161,7 +175,9 @@ export const PdfViewerPage: React.FC = () => {
   }
 
   const bookmarked = bookmarkedMaterialIds.includes(mat.id);
-  const hasRealPdf = Boolean(mat.pdfUrl && /^https?:\/\//i.test(mat.pdfUrl));
+  const hasExternalPdf = Boolean(mat.pdfUrl && /^https?:\/\//i.test(mat.pdfUrl));
+  const hasDownloadablePdf = Boolean(mat.pdfUrl && (/^https?:\/\//i.test(mat.pdfUrl) || mat.pdfUrl.startsWith('./') || mat.pdfUrl.startsWith('/')));
+  const isOfficialSixMonth = mat.id === SIX_MONTH_SYLLABUS_ID;
 
   return (
     <div className="min-h-full bg-[#EFEAED] pb-10">
@@ -181,11 +197,12 @@ export const PdfViewerPage: React.FC = () => {
                 <Bookmark className="w-5 h-5" />
               )}
             </button>
-            {hasRealPdf ? (
+            {hasDownloadablePdf ? (
               <a
                 href={mat.pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                download={mat.fileName}
+                target={hasExternalPdf ? '_blank' : undefined}
+                rel={hasExternalPdf ? 'noopener noreferrer' : undefined}
                 aria-label="Open or Download PDF"
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-[#181818] hover:bg-[#F9E4EF]"
               >
@@ -236,7 +253,7 @@ export const PdfViewerPage: React.FC = () => {
 
       {/* Rendered Document Sheet + Live Cloudinary PDF Embed */}
       <div className="px-4 py-5 max-w-2xl mx-auto space-y-4">
-        {hasRealPdf && (
+        {hasExternalPdf && (
           <div className="bg-white rounded-2xl shadow-md border border-black/[0.07] overflow-hidden">
             <div className="px-4 py-3 bg-[#181818] text-white flex items-center justify-between gap-2">
               <span className="text-xs font-semibold truncate">Live Cloud PDF Document</span>
@@ -277,21 +294,59 @@ export const PdfViewerPage: React.FC = () => {
             <span className="text-[11px] font-mono text-[#666] shrink-0">Page 1 / {mat.pages}</span>
           </div>
 
-          {mat.previewSections.map((sec) => (
-            <section key={sec.heading} className="space-y-1.5">
-              <h2 className="text-sm font-bold text-[#A50050]">{sec.heading}</h2>
-              <p className="text-[0.9em] text-[#333] leading-relaxed">{sec.body}</p>
-            </section>
-          ))}
+          {isOfficialSixMonth ? (
+            <div className="space-y-3.5">
+              {SIX_MONTH_CURRICULUM.map((mod) => (
+                <section
+                  key={mod.id}
+                  className={`rounded-xl p-4 border ${
+                    mod.id === 'practical-assessment'
+                      ? 'bg-[#FFFBF0] border-[#D4A017]/40'
+                      : 'bg-[#FAF7F9] border-[#A50050]/12'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                        mod.id === 'practical-assessment'
+                          ? 'bg-[#181418] text-[#F0D27A]'
+                          : 'bg-[#A50050] text-white'
+                      }`}
+                    >
+                      {mod.tag}
+                    </span>
+                    <h2 className="text-sm font-bold text-[#181818]">{mod.title}</h2>
+                  </div>
+                  <p className="text-[0.86em] text-[#4A4A4A] mb-2">{mod.summary}</p>
+                  <ul className="space-y-1">
+                    {mod.topics.map((topic) => (
+                      <li key={topic} className="flex items-start gap-2 text-[0.84em] text-[#2F2F2F]">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#A50050] shrink-0 mt-0.5" />
+                        <span>{topic}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          ) : (
+            mat.previewSections.map((sec) => (
+              <section key={sec.heading} className="space-y-1.5">
+                <h2 className="text-sm font-bold text-[#A50050]">{sec.heading}</h2>
+                <p className="text-[0.9em] text-[#333] leading-relaxed">{sec.body}</p>
+              </section>
+            ))
+          )}
 
           <div className="pt-4 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[#666]">IFDA Student Study Handbook • Academic Year 2026–27</p>
-            {hasRealPdf ? (
+            {hasDownloadablePdf ? (
               <a
                 href={mat.pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
+                download={mat.fileName}
+                target={hasExternalPdf ? '_blank' : undefined}
+                rel={hasExternalPdf ? 'noopener noreferrer' : undefined}
+                className="px-4 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold flex items-center gap-1.5 transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download Full PDF

@@ -8,6 +8,8 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
+  FileText,
   FileUp,
   GraduationCap,
   IndianRupee,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SafeImage, SubPageHeader } from '../components/AppChrome';
+import { SIX_MONTH_SYLLABUS_ID, SIX_MONTH_SYLLABUS_PDF_PATH } from '../data/sixMonthCurriculum';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { getGatewayProviderLabel, openIfdaRazorpayCheckout } from '../utils/paymentApi';
 
@@ -90,6 +93,40 @@ export const AllCoursesPage: React.FC = () => {
               </button>
             );
           })}
+        </div>
+
+        {/* Official 6-Month Course Syllabus PDF Strip */}
+        <div className="bg-gradient-to-r from-[#181016] to-[#3B0A23] text-white rounded-2xl p-4 border border-[#D4A017]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#D4A017]/15 border border-[#D4A017]/40 flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5 text-[#F2CA52]" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#F2CA52]">
+                Official Course Brochure
+              </p>
+              <p className="text-sm font-bold leading-snug">
+                6-Month Fashion Design Course Syllabus (Month 1–6 + Assessment)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('pdf-viewer', { materialId: SIX_MONTH_SYLLABUS_ID })}
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition"
+            >
+              View Syllabus
+            </button>
+            <a
+              href={SIX_MONTH_SYLLABUS_PDF_PATH}
+              download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+              className="px-3.5 py-2 rounded-xl bg-[#D4A017] hover:bg-[#c18f0f] text-[#140F08] text-xs font-bold inline-flex items-center gap-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>PDF</span>
+            </a>
+          </div>
         </div>
 
         <p className="text-xs text-[#666] font-medium">
@@ -332,6 +369,43 @@ export const CourseDetailsPage: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {/* Official 6-Month Syllabus PDF Download */}
+        {(course.category === 'Fashion Design' ||
+          course.duration.toLowerCase().includes('6')) && (
+          <section className="bg-[#FFF6FA] rounded-2xl p-4 border border-[#A50050]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#A50050]/10 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4 text-[#A50050]" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#181818]">
+                  Official 6-Month Fashion Design Syllabus PDF
+                </p>
+                <p className="text-[11px] text-[#555] mt-0.5">
+                  Includes Month 1–6 breakdown &amp; Practical Work &amp; Assessment criteria.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate('pdf-viewer', { materialId: SIX_MONTH_SYLLABUS_ID })}
+                className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs font-semibold text-[#181818]"
+              >
+                Preview
+              </button>
+              <a
+                href={SIX_MONTH_SYLLABUS_PDF_PATH}
+                download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+                className="px-3.5 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
+              </a>
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Bottom Sticky CTA - sits flush above BottomNavBar with zero gap */}

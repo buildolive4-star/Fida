@@ -31,6 +31,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, makeSafeDocId, OperationType } from '../firebase';
 import { LiveClassItem } from '../types/app';
+import { ForensicWatermark } from './ForensicWatermark';
 
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
@@ -49,6 +50,7 @@ interface WebRTCLiveRoomProps {
   liveClass: LiveClassItem;
   mode: 'host' | 'viewer';
   displayName: string;
+  watermarkText?: string;
   onExit: () => void;
   onBroadcastStateChange?: (isLive: boolean) => void;
 }
@@ -57,6 +59,7 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
   liveClass,
   mode,
   displayName,
+  watermarkText,
   onExit,
   onBroadcastStateChange,
 }) => {
@@ -690,10 +693,16 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
               autoPlay
               playsInline
               disablePictureInPicture
+              disableRemotePlayback
+              controlsList="nodownload noplaybackrate noremoteplayback"
               onContextMenu={(e) => e.preventDefault()}
+              onDragStart={(e) => e.preventDefault()}
               muted={mode === 'host'}
               className="w-full h-full object-cover"
             />
+            {mode === 'viewer' && (
+              <ForensicWatermark text={watermarkText || displayName} compact />
+            )}
             {!roomIsLive && mode === 'viewer' && (
               <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center">
                 <Video className="w-10 h-10 text-[#A50050] mb-3" />

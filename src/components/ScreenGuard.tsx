@@ -16,7 +16,19 @@ export const ScreenGuard: React.FC = () => {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const pauseAllVideos = () => {
+      try {
+        document.querySelectorAll('video').forEach((video) => {
+          if (!video.paused) video.pause();
+        });
+      } catch {
+        // ignore DOM media pause errors
+      }
+      window.dispatchEvent(new CustomEvent('ifda-security-pause'));
+    };
+
     const triggerCaptureBlock = (reason: string) => {
+      pauseAllVideos();
       setAlertReason(reason);
       setPrivacyShield(true);
       try {
@@ -55,6 +67,17 @@ export const ScreenGuard: React.FC = () => {
         return;
       }
 
+      // Block DevTools inspection shortcuts (F12, Ctrl/Cmd+Shift+I/J/C, Cmd+Opt+I/J/C)
+      if (
+        e.key === 'F12' ||
+        (mod && e.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
+        (e.metaKey && e.altKey && (key === 'i' || key === 'j' || key === 'c'))
+      ) {
+        e.preventDefault();
+        triggerCaptureBlock('Developer inspection is disabled to protect IFDA lectures.');
+        return;
+      }
+
       // macOS Cmd+Shift+3/4/5 or Windows/Browser Ctrl/Cmd+Shift+S screenshot/capture
       if (mod && e.shiftKey && (key === '3' || key === '4' || key === '5' || key === 's')) {
         e.preventDefault();
@@ -87,15 +110,23 @@ export const ScreenGuard: React.FC = () => {
     // App switcher / tab switch / background screen recorder protection
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        pauseAllVideos();
         if (timerRef.current) window.clearTimeout(timerRef.current);
-        setAlertReason('IFDA content is hidden while switching apps or recording.');
+        setAlertReason('IFDA lecture paused & protected while switching apps or recording.');
         setPrivacyShield(true);
       } else {
         if (timerRef.current) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {
           setPrivacyShield(false);
           setAlertReason(null);
-        }, 220);
+        }, 250);
+      }
+    };
+
+    // Pause active lecture playback if window loses focus to a screen recorder or split-screen overlay
+    const handleWindowBlur = () => {
+      if (route.screen === 'lesson-player') {
+        pauseAllVideos();
       }
     };
 
@@ -134,6 +165,7 @@ export const ScreenGuard: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     window.addEventListener('keyup', handleKeyUp, { capture: true });
+    window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('dragstart', handleDragStart);
@@ -142,6 +174,7 @@ export const ScreenGuard: React.FC = () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
+      window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('dragstart', handleDragStart);

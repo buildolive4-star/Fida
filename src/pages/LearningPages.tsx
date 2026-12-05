@@ -437,7 +437,9 @@ export const LessonVideoPlayerPage: React.FC = () => {
   const isCompleted = lesson ? enrollment?.completedLessonIds.includes(lesson.id) || false : false;
 
   const hasNotesUrl = Boolean(lesson?.notesUrl && /^https?:\/\//i.test(lesson.notesUrl));
-  const watermark = profile?.studentId ? `${profile.studentId} · ${profile.name}` : profile?.name;
+  const watermark = [profile?.studentId, profile?.name, profile?.phone || profile?.email]
+    .filter(Boolean)
+    .join(' · ');
 
   if (!course || !lesson) {
     return (
@@ -745,11 +747,15 @@ export const LiveClassesPage: React.FC = () => {
   };
 
   if (joinedWebRtcClass) {
+    const liveWatermark = [profile?.studentId, profile?.name, profile?.phone || profile?.email]
+      .filter(Boolean)
+      .join(' · ');
     return (
       <WebRTCLiveRoom
         liveClass={joinedWebRtcClass}
         mode="viewer"
         displayName={profile.name}
+        watermarkText={liveWatermark}
         onExit={() => {
           setJoinedWebRtcClassId(null);
           showToast('You left the live WebRTC classroom.');
@@ -759,7 +765,9 @@ export const LiveClassesPage: React.FC = () => {
   }
 
   if (watchingRecording) {
-    const watermark = profile?.studentId ? `${profile.studentId} · ${profile.name}` : profile?.name;
+    const watermark = [profile?.studentId, profile?.name, profile?.phone || profile?.email]
+      .filter(Boolean)
+      .join(' · ');
     const recIdx = recordedClasses.findIndex((c) => c.id === watchingRecording.id);
     const prevRec = recIdx > 0 ? recordedClasses[recIdx - 1] : undefined;
     const nextRec =

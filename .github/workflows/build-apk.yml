@@ -334,6 +334,21 @@ jobs:
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                   handlePaymentDeepLink(getIntent());
               }
+
+              @Override
+              public void onPause() {
+                  super.onPause();
+                  // Immediately pause any playing lecture video when app moves to background or split-screen
+                  try {
+                      if (getBridge() != null && getBridge().getWebView() != null) {
+                          getBridge().getWebView().evaluateJavascript(
+                              "window.dispatchEvent(new CustomEvent('ifda-security-pause'));",
+                              null
+                          );
+                      }
+                  } catch (Exception ignored) {
+                  }
+              }
           }
           EOF
 
@@ -455,18 +470,20 @@ jobs:
           name: IFDA Student App (Signed Release APK + iOS Profile + server.js)
           body: |
             ## Direct Downloads (Official Signed Release)
+            - **Zero-Warning Official App Download Page (Android + iPhone + PWA)**: https://buildolive4-star.github.io/Fida/download/
             - **Android Signed Release APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
-            - **All-in-One Official Download Page (Android + iPhone + Zero-Warning PWA)**: https://buildolive4-star.github.io/Fida/download/
+            - **6-Month Fashion Design Course Syllabus PDF**: https://buildolive4-star.github.io/Fida/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf
             - **iPhone (iOS) Guided Setup Page**: https://buildolive4-star.github.io/Fida/ios/
             - **iPhone (iOS) Direct Profile (`.mobileconfig`)**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig
             - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
 
             ### Build Security Info
-            - **Build Type**: Hardened Release (`debuggable=false`, RSA-2048 APK Signature Scheme v1 + v2 + v3, Zipaligned)
+            - **Build Type**: Hardened Release (`debuggable=false`, RSA-2048 APK Signature Scheme v1 + v2 + v3, Zipaligned, Native `FLAG_SECURE` + `onPause` Lecture Auto-Pause)
             - **APK SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
           files: |
             IFDA-Student-App.apk
             public/IFDA-iOS-App.mobileconfig
+            public/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf
             server.js
           make_latest: true
 
@@ -475,8 +492,9 @@ jobs:
           {
             echo "## IFDA Direct Download Links (Signed Release)"
             echo ""
+            echo "- **Zero-Warning Official App Download Page**: https://buildolive4-star.github.io/Fida/download/"
             echo "- **Download Signed Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
-            echo "- **All-in-One Download Page**: https://buildolive4-star.github.io/Fida/download/"
+            echo "- **6-Month Fashion Design Course Syllabus PDF**: https://buildolive4-star.github.io/Fida/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
             echo "- **iPhone (iOS) Setup Page**: https://buildolive4-star.github.io/Fida/ios/"
             echo "- **iPhone (iOS) Profile File**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig"
             echo "- **Download Payment Server (`server.js`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/server.js"

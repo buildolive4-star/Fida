@@ -21,6 +21,8 @@
         "qualification": { "type": "string", "maxLength": 160 },
         "batch": { "type": "string", "maxLength": 120 },
         "photo": { "type": "string", "maxLength": 500 },
+        "activeSessionId": { "type": "string", "maxLength": 80 },
+        "activeDeviceLabel": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -3,7 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScreenGuard } from './components/ScreenGuard';
 import { ChromePaymentModal } from './components/ChromePaymentModal';
-import { OfflineIndicator } from './components/PWAInstallButton';
+import { AutoInstallPromptModal, OfflineIndicator } from './components/PWAInstallButton';
 import {
   BottomNavBar,
   MainHeader,
@@ -195,6 +195,9 @@ const AppRouter: React.FC = () => {
 
         {/* PWA Offline Connectivity Indicator */}
         <OfflineIndicator />
+
+        {/* Zero-Warning 1-Tap Install Prompt when arriving from /download/?install=1 */}
+        <AutoInstallPromptModal />
       </div>
     </div>
   );

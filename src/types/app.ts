@@ -306,6 +306,8 @@ export interface StudentProfile {
   qualification: string;
   batch: string;
   photo: string;
+  activeSessionId?: string;
+  activeDeviceLabel?: string;
 }
 
 export interface PaymentRecord {

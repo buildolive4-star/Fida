@@ -674,6 +674,127 @@
       color: var(--text-muted);
     }
 
+    /* ===== 6-MONTH COURSE CURRICULUM ===== */
+    .curriculum-section {
+      padding: 64px 0;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .curriculum-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+
+    .curriculum-head .section-head {
+      margin-bottom: 0;
+    }
+
+    .btn-syllabus-pdf {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 12px 22px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #e0b232 0%, #c69110 100%);
+      color: #140f08;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 12px 30px rgba(212, 160, 23, 0.24);
+      transition: transform 180ms var(--ease-out), filter 180ms var(--ease-out);
+    }
+
+    .btn-syllabus-pdf:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+    }
+
+    .curriculum-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 700px) {
+      .curriculum-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1020px) {
+      .curriculum-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .curriculum-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+
+    .curriculum-card:hover {
+      border-color: var(--border-gold);
+      transform: translateY(-2px);
+    }
+
+    .curriculum-card.is-assessment {
+      background: linear-gradient(135deg, rgba(165, 0, 80, 0.22) 0%, rgba(212, 160, 23, 0.14) 100%);
+      border-color: var(--border-gold);
+    }
+
+    @media (min-width: 700px) {
+      .curriculum-card.is-assessment {
+        grid-column: span 2;
+      }
+    }
+
+    @media (min-width: 1020px) {
+      .curriculum-card.is-assessment {
+        grid-column: span 3;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+    }
+
+    .curr-month {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-gold-soft);
+    }
+
+    .curriculum-card h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+
+    .curriculum-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
     /* ===== INTERACTIVE INSTALL GUIDE TABS ===== */
     .guide-section {
       padding: 64px 0 76px;
@@ -875,15 +996,15 @@
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#overview">Overview</a>
         <a href="#inside">Inside the App</a>
+        <a href="#curriculum">6-Month Syllabus</a>
         <a href="#install">Install Guide</a>
-        <a href="../ios/">iPhone Setup</a>
       </nav>
 
       <a
         class="nav-cta"
-        href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+        href="../?install=1"
       >
-        Download APK
+        Install App
       </a>
     </div>
   </header>
@@ -910,11 +1031,11 @@
           <div class="download-actions">
             <a
               class="btn-primary-apk"
-              href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+              href="../?install=1"
             >
               <span class="btn-label">
-                <span class="btn-title">Download for Android (Signed APK)</span>
-                <span class="btn-sub">Official Release Build · Hardware Screen Protection</span>
+                <span class="btn-title">Install IFDA App (Zero Warning)</span>
+                <span class="btn-sub">1-Tap Chrome &amp; Safari · No Harmful File Warning · No Play Store</span>
               </span>
               <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3v12" />
@@ -924,7 +1045,22 @@
             </a>
 
             <div class="btn-secondary-row">
-              <a class="btn-ios" href="../ios/">
+              <a
+                class="btn-ios"
+                href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+              >
+                <span class="btn-label">
+                  <span class="btn-title">Android (Signed APK)</span>
+                  <span class="btn-sub">Direct APK · Screen Guard</span>
+                </span>
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12" />
+                  <path d="m7 10 5 5 5-5" />
+                  <path d="M5 21h14" />
+                </svg>
+              </a>
+
+              <a class="btn-instant" href="../ios/">
                 <span class="btn-label">
                   <span class="btn-title">Download for iPhone</span>
                   <span class="btn-sub">iOS Profile &amp; Safari App</span>
@@ -934,24 +1070,13 @@
                   <path d="M12 18h.01" />
                 </svg>
               </a>
-
-              <a class="btn-instant" href="../">
-                <span class="btn-label">
-                  <span class="btn-title">Zero-Warning Install</span>
-                  <span class="btn-sub">1-Tap Chrome / Safari</span>
-                </span>
-                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
-                </svg>
-              </a>
             </div>
           </div>
 
           <div class="trust-line">
-            <span><strong>Signed Release</strong> · RSA-2048 v1/v2/v3</span>
-            <span><strong>Payments</strong> · Razorpay Verified</span>
-            <span><strong>Zero Expiry</strong> · Auto Cloud Updates</span>
+            <span><strong>Zero Warning</strong> · Official Instant App</span>
+            <span><strong>Signed APK</strong> · RSA-2048 v1/v2/v3</span>
+            <span><strong>Anti-Leak</strong> · 4-Layer Video Protection</span>
           </div>
         </div>
 
@@ -1065,6 +1190,88 @@
       </div>
     </section>
 
+    <!-- 6-MONTH FASHION DESIGN COURSE CURRICULUM & PDF -->
+    <section id="curriculum" class="curriculum-section">
+      <div class="container">
+        <div class="curriculum-head">
+          <div class="section-head">
+            <p class="section-kicker">Official 6-Month Course PDF</p>
+            <h2 class="section-title">6-Month Fashion Design Curriculum.</h2>
+            <p class="section-sub">
+              From design foundations and textile science to pattern drafting, live fitting, and your
+              final runway portfolio — download the official syllabus PDF directly.
+            </p>
+          </div>
+          <a
+            class="btn-syllabus-pdf"
+            href="../IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+            download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" y1="18" x2="12" y2="12" />
+              <polyline points="9 15 12 18 15 15" />
+            </svg>
+            <span>Download 6-Month Course PDF</span>
+          </a>
+        </div>
+
+        <div class="curriculum-grid">
+          <article class="curriculum-card">
+            <span class="curr-month">Month 01</span>
+            <h3>Introduction to Fashion Design</h3>
+            <p>Fashion history, design elements &amp; principles, garment categories, silhouettes, and studio workflow.</p>
+          </article>
+
+          <article class="curriculum-card">
+            <span class="curr-month">Month 02</span>
+            <h3>Textile, Fabric &amp; Colour</h3>
+            <p>Natural &amp; synthetic fibres, weaves, Indian handlooms, colour theory, palettes, and fabric swatch books.</p>
+          </article>
+
+          <article class="curriculum-card">
+            <span class="curr-month">Month 03</span>
+            <h3>Fashion Illustration</h3>
+            <p>8-to-10 head croquis proportions, garment poses, fabric texture rendering, and flat technical drawings.</p>
+          </article>
+
+          <article class="curriculum-card">
+            <span class="curr-month">Month 04</span>
+            <h3>Pattern Making &amp; Garment Construction</h3>
+            <p>Measurements, basic bodice/sleeve/skirt/trouser blocks, dart manipulation, cutting, and stitching.</p>
+          </article>
+
+          <article class="curriculum-card">
+            <span class="curr-month">Month 05</span>
+            <h3>Garment Details, Fitting &amp; Styling</h3>
+            <p>Collars, necklines, plackets, pockets, live fitting trials, alterations, and complete look styling.</p>
+          </article>
+
+          <article class="curriculum-card">
+            <span class="curr-month">Month 06</span>
+            <h3>Portfolio &amp; Final Project</h3>
+            <p>Theme research, capsule collection sketching, hero garment creation, and digital fashion portfolio curation.</p>
+          </article>
+
+          <article class="curriculum-card is-assessment">
+            <div>
+              <span class="curr-month">Final Evaluation &amp; Certification</span>
+              <h3>Practical Work &amp; Assessment</h3>
+              <p>Monthly studio garment submissions, swatch &amp; sketchbook review, final jury viva, and QR-verified IFDA certificate.</p>
+            </div>
+            <a
+              class="aside-cta"
+              href="../IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+              download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+            >
+              Get Official PDF
+            </a>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- INTERACTIVE INSTALL GUIDE -->
     <section id="install" class="guide-section">
       <div class="container">
@@ -1078,12 +1285,46 @@
 
         <div class="guide-shell">
           <div class="tab-bar" role="tablist" aria-label="Device installation guide">
-            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="android">Android (Signed APK)</button>
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="pwa">Zero-Warning Instant App</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="android">Android (Signed APK)</button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ios">iPhone (iOS)</button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pwa">Zero-Warning Instant App</button>
           </div>
 
-          <div id="tab-android" class="tab-panel active" role="tabpanel">
+          <div id="tab-pwa" class="tab-panel active" role="tabpanel">
+            <ol class="step-list">
+              <li>
+                <span class="step-num">01</span>
+                <div class="step-text">
+                  <strong>Tap &ldquo;Install IFDA App (Zero Warning)&rdquo;</strong>
+                  <span>Opens the live IFDA portal in Chrome (Android) or Safari (iPhone) with an instant guided install prompt — no APK download required.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div class="step-text">
+                  <strong>Confirm 1-Tap Home Screen Install</strong>
+                  <span>Chrome installs the official full-screen IFDA App directly with <strong>zero &ldquo;File might be harmful&rdquo; warning</strong> and zero Unknown Sources settings.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div class="step-text">
+                  <strong>Always Up-to-Date &amp; Protected</strong>
+                  <span>New courses, 6-month syllabus updates, live classes, and anti-leak protections sync automatically every time you open the app.</span>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="guide-aside">
+              <h4>Zero-Warning 1-Tap Install</h4>
+              <p>
+                Recommended way to install IFDA on Android or iPhone without Google Play Store and without any browser security warning.
+              </p>
+              <a class="aside-cta" href="../?install=1">Install IFDA App Now</a>
+            </aside>
+          </div>
+
+          <div id="tab-android" class="tab-panel" role="tabpanel">
             <ol class="step-list">
               <li>
                 <span class="step-num">01</span>
@@ -1096,14 +1337,14 @@
                 <span class="step-num">02</span>
                 <div class="step-text">
                   <strong>Confirm Chrome&rsquo;s Standard Direct-Download Notice</strong>
-                  <span>Android Chrome displays a standard <em>&ldquo;File might be harmful&rdquo;</em> prompt for every app outside Google Play. Tap <strong>Download anyway</strong>.</span>
+                  <span>Android Chrome displays a standard <em>&ldquo;File might be harmful&rdquo;</em> prompt for every APK outside Google Play. Tap <strong>Download anyway</strong>.</span>
                 </div>
               </li>
               <li>
                 <span class="step-num">03</span>
                 <div class="step-text">
                   <strong>Tap Open &rarr; Install</strong>
-                  <span>If prompted once, enable <em>Allow from this source</em> for Chrome, then tap <strong>Install</strong> to launch IFDA with full screen protection.</span>
+                  <span>If prompted once, enable <em>Allow from this source</em> for Chrome, then tap <strong>Install</strong> to launch IFDA with native <code>FLAG_SECURE</code> screen protection.</span>
                 </div>
               </li>
             </ol>
@@ -1111,7 +1352,7 @@
             <aside class="guide-aside">
               <h4>Official Release APK</h4>
               <p>
-                Signed with RSA-2048 v1/v2/v3 release signature (<code>debuggable=false</code>) and includes hardware screenshot protection for live classes.
+                Signed with RSA-2048 v1/v2/v3 release signature (<code>debuggable=false</code>) and includes hardware screenshot &amp; recording blocking for live classes.
               </p>
               <a
                 class="aside-cta"
@@ -1155,40 +1396,6 @@
               <a class="aside-cta" href="../ios/">Open iPhone Setup Page</a>
             </aside>
           </div>
-
-          <div id="tab-pwa" class="tab-panel" role="tabpanel">
-            <ol class="step-list">
-              <li>
-                <span class="step-num">01</span>
-                <div class="step-text">
-                  <strong>Open the Official IFDA Web App</strong>
-                  <span>Launch the live portal in Chrome (Android) or Safari (iPhone). No APK file download is required.</span>
-                </div>
-              </li>
-              <li>
-                <span class="step-num">02</span>
-                <div class="step-text">
-                  <strong>Tap &ldquo;Install IFDA App&rdquo;</strong>
-                  <span>Chrome installs the official IFDA Home Screen app directly with <strong>zero security warnings</strong> and zero Unknown Sources settings.</span>
-                </div>
-              </li>
-              <li>
-                <span class="step-num">03</span>
-                <div class="step-text">
-                  <strong>Always Up-to-Date Automatically</strong>
-                  <span>New courses, live class updates, and features appear automatically every time you open the app.</span>
-                </div>
-              </li>
-            </ol>
-
-            <aside class="guide-aside">
-              <h4>Zero-Warning 1-Tap Install</h4>
-              <p>
-                Best choice if you want the full-screen IFDA App on Android or iPhone immediately without seeing any browser APK download prompt.
-              </p>
-              <a class="aside-cta" href="../">Open &amp; Install Now</a>
-            </aside>
-          </div>
         </div>
       </div>
     </section>
@@ -1199,6 +1406,7 @@
       <span>IFDA &mdash; Institute of Fashion Design &amp; Art. Learn &middot; Create &middot; Design &middot; Inspire.</span>
       <div class="footer-links">
         <a href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk">Android APK</a>
+        <a href="../IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf" download>6-Month Course PDF</a>
         <a href="../ios/">iPhone Setup</a>
         <a href="../">Open Web App</a>
       </div>

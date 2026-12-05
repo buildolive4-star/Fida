@@ -253,6 +253,7 @@ interface AppContextValue {
     targetScreen?: ScreenId;
   }) => Promise<void>;
   saveInstituteConfig: (cfg: Partial<InstituteConfig>) => Promise<void>;
+  resetStudentDeviceSession: (studentUid: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -411,6 +412,43 @@ function isUserVerifiedInApp(user: FirebaseUser): boolean {
   return user.providerData.some((p) => p.providerId === 'password');
 }
 
+const DEVICE_SESSION_STORAGE_KEY = 'ifda_active_session_id';
+
+function createSessionToken(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `sess_${Date.now().toString(36)}_${rand}`;
+}
+
+function getDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'IFDA Device';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'Android App / Browser';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iPhone / iOS Device';
+  if (/Mac/i.test(ua)) return 'Mac Browser';
+  if (/Windows/i.test(ua)) return 'Windows Browser';
+  return 'Web Browser';
+}
+
+function getStoredSessionToken(uid: string): string {
+  try {
+    return localStorage.getItem(`${DEVICE_SESSION_STORAGE_KEY}_${uid}`) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredSessionToken(uid: string, token: string): void {
+  try {
+    if (token) {
+      localStorage.setItem(`${DEVICE_SESSION_STORAGE_KEY}_${uid}`, token);
+    } else {
+      localStorage.removeItem(`${DEVICE_SESSION_STORAGE_KEY}_${uid}`);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [history, setHistory] = useState<RouteState[]>([{ screen: 'splash' }]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -476,10 +514,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const toastTimerRef = useRef<number | null>(null);
   const coAdminLoginInFlightRef = useRef<boolean>(false);
-  const showToast = (msg: string) => {
+  const claimingSessionRef = useRef<boolean>(false);
+  const showToast = (msg: string, durationMs = 3200) => {
     setToastMessage(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3200);
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), durationMs);
+  };
+
+  // Claim single-device session token on users/{uid} (exempts Main Admin & Co-Admin)
+  const claimSingleDeviceSession = async (user: FirebaseUser): Promise<string | null> => {
+    if (!isUserVerifiedInApp(user)) return null;
+    const emailLower = (user.email || '').toLowerCase();
+    if (
+      emailLower === MAIN_ADMIN_EMAIL.toLowerCase() ||
+      emailLower.endsWith('@coadmin.ifda.internal')
+    ) {
+      return null;
+    }
+
+    const token = createSessionToken();
+    setStoredSessionToken(user.uid, token);
+    claimingSessionRef.current = true;
+    try {
+      const userRef = doc(db, 'users', user.uid);
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        await updateDoc(userRef, {
+          activeSessionId: token,
+          activeDeviceLabel: getDeviceLabel().slice(0, 120),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const fallbackName =
+          user.displayName || (user.email ? user.email.split('@')[0] : 'IFDA Student');
+        const newProfile: StudentProfile = {
+          ...EMPTY_PROFILE,
+          uid: user.uid,
+          name: fallbackName.slice(0, 120),
+          email: (user.email || '').slice(0, 160),
+          studentId: `IFDA-${new Date().getFullYear()}-${user.uid.slice(0, 4).toUpperCase()}`,
+          photo: (user.photoURL || '').slice(0, 500),
+        };
+        await setDoc(userRef, {
+          ...newProfile,
+          uid: user.uid,
+          activeSessionId: token,
+          activeDeviceLabel: getDeviceLabel().slice(0, 120),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return token;
+    } catch (err) {
+      console.warn('Single-device session claim note:', err);
+      return null;
+    } finally {
+      window.setTimeout(() => {
+        claimingSessionRef.current = false;
+      }, 900);
+    }
   };
 
   // Sync runtime payment gateway configuration whenever instituteConfig updates
@@ -603,6 +696,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               batch: String(d.batch || ''),
               photo: String(d.photo || user.photoURL || ''),
             });
+
+            // Initialize single-device lock token for existing signed-in students seamlessly
+            if (!isMain && verified && !claimingSessionRef.current) {
+              const remoteSessionId = String(d.activeSessionId || '');
+              const localSessionId = getStoredSessionToken(user.uid);
+              if (!remoteSessionId) {
+                void claimSingleDeviceSession(user);
+              } else if (!localSessionId) {
+                setStoredSessionToken(user.uid, remoteSessionId);
+              }
+            }
           } else if (verified) {
             const fallbackName =
               user.displayName || (user.email ? user.email.split('@')[0] : 'IFDA Student');
@@ -614,10 +718,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               studentId: `IFDA-${new Date().getFullYear()}-${user.uid.slice(0, 4).toUpperCase()}`,
               photo: (user.photoURL || '').slice(0, 500),
             };
+            const initialToken = !isMain ? createSessionToken() : '';
+            if (initialToken) setStoredSessionToken(user.uid, initialToken);
             setProfile(newProfile);
             await setDoc(userRef, {
               ...newProfile,
               uid: user.uid,
+              ...(initialToken
+                ? {
+                    activeSessionId: initialToken,
+                    activeDeviceLabel: getDeviceLabel().slice(0, 120),
+                  }
+                : {}),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
@@ -966,6 +1078,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser]);
 
+  // 3B. Single-Device Student Login Lock Listener (Real-time kickout if another device signs in)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || adminRole !== 'none') return;
+    const emailLower = (firebaseUser.email || '').toLowerCase();
+    if (
+      emailLower === MAIN_ADMIN_EMAIL.toLowerCase() ||
+      emailLower.endsWith('@coadmin.ifda.internal')
+    ) {
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    let kicked = false;
+    const unsub = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (kicked || claimingSessionRef.current || !snap.exists()) return;
+        const remoteSessionId = String(snap.data()?.activeSessionId || '');
+        const localSessionId = getStoredSessionToken(uid);
+        if (remoteSessionId && localSessionId && remoteSessionId !== localSessionId) {
+          kicked = true;
+          try {
+            document.querySelectorAll('video').forEach((v) => {
+              if (!v.paused) v.pause();
+            });
+          } catch {
+            // ignore
+          }
+          window.dispatchEvent(new CustomEvent('ifda-security-pause'));
+          setStoredSessionToken(uid, '');
+          void signOut(auth).catch(() => {});
+          setDrawerOpen(false);
+          setHistory([{ screen: 'login' }]);
+          showToast(
+            'Logged out: This account was signed in on another device. Only 1 active device is allowed per student.',
+            6000
+          );
+        }
+      },
+      (err) => {
+        console.warn('Single-device session listener:', err.message);
+      }
+    );
+
+    return () => unsub();
+  }, [authReady, firebaseUser, adminRole]);
+
   // 4. Admin-Only Collections Listeners
   useEffect(() => {
     if (!authReady || !firebaseUser || adminRole === 'none') {
@@ -1264,6 +1423,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         showToast('Main Admin signed in! Open Admin Panel from Menu anytime.');
       } else {
+        await claimSingleDeviceSession(cred.user);
         showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
       }
       setHistory([{ screen: 'home' }]);
@@ -1300,14 +1460,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         email: cleanEmail.slice(0, 160),
         studentId: `IFDA-${new Date().getFullYear()}-${cred.user.uid.slice(0, 4).toUpperCase()}`,
       };
+      const sessionToken = createSessionToken();
+      setStoredSessionToken(cred.user.uid, sessionToken);
+      claimingSessionRef.current = true;
       setProfile(newProfile);
 
-      await setDoc(doc(db, 'users', cred.user.uid), {
-        ...newProfile,
-        uid: cred.user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(doc(db, 'users', cred.user.uid), {
+          ...newProfile,
+          uid: cred.user.uid,
+          activeSessionId: sessionToken,
+          activeDeviceLabel: getDeviceLabel().slice(0, 120),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } finally {
+        window.setTimeout(() => {
+          claimingSessionRef.current = false;
+        }, 900);
+      }
 
       showToast(`Welcome to IFDA, ${cleanName}!`);
       setHistory([{ screen: 'home' }]);
@@ -1334,6 +1505,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const signInWithGoogle = async (): Promise<FirebaseUser | null> => {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      await claimSingleDeviceSession(cred.user);
       showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
       return cred.user;
     } catch (err) {
@@ -1349,6 +1521,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     setDrawerOpen(false);
+    if (firebaseUser) {
+      setStoredSessionToken(firebaseUser.uid, '');
+    }
     try {
       await signOut(auth);
     } catch {
@@ -2745,6 +2920,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const resetStudentDeviceSession = async (studentUid: string) => {
+    if (!studentUid) return;
+    try {
+      await updateDoc(doc(db, 'users', studentUid), {
+        activeSessionId: '',
+        activeDeviceLabel: '',
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Student device lock cleared! They can now sign in on a new device.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${studentUid}`);
+    }
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -2850,6 +3039,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         issueCertificate,
         sendBroadcastNotification,
         saveInstituteConfig,
+        resetStudentDeviceSession,
       }}
     >
       {children}

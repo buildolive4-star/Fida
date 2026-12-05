@@ -26,10 +26,13 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Search,
   Settings,
   Shield,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
+  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -39,11 +42,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ASSETS, HERO_SLIDES } from '../data/mockData';
+import { SIX_MONTH_CURRICULUM, SIX_MONTH_SYLLABUS_PDF_PATH } from '../data/sixMonthCurriculum';
 import { auth, FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
 import {
   CoAdminPermission,
   CourseItem,
   CourseLesson,
+  CourseModule,
   ExamQuestion,
   FashionEvent,
   HeroSlide,
@@ -819,6 +824,7 @@ type AdminSection =
   | 'tests'
   | 'events'
   | 'admissions'
+  | 'students'
   | 'shop'
   | 'support'
   | 'settings';
@@ -879,6 +885,7 @@ export const AdminDashboardPage: React.FC = () => {
     issueCertificate,
     sendBroadcastNotification,
     saveInstituteConfig,
+    resetStudentDeviceSession,
     showToast,
   } = useApp();
 
@@ -920,6 +927,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [cFacultyExp, setCFacultyExp] = useState('');
   const [cFacultyPhoto, setCFacultyPhoto] = useState('');
   const [cFeatured, setCFeatured] = useState(true);
+  const [cModulesDraft, setCModulesDraft] = useState<CourseModule[] | null>(null);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [resettingStudentUid, setResettingStudentUid] = useState<string | null>(null);
   // Lesson editor inside Course form
   const [lessonCourseId, setLessonCourseId] = useState<string | null>(null);
   const [lTitle, setLTitle] = useState('');
@@ -1147,6 +1157,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'tests', label: 'Online Tests', icon: <ClipboardCheck className="w-4 h-4" /> },
     { id: 'events', label: 'Events & Gallery', icon: <Calendar className="w-4 h-4" /> },
     { id: 'admissions', label: 'Admissions & Fees', icon: <Award className="w-4 h-4" /> },
+    { id: 'students', label: 'Students & Devices', icon: <Users className="w-4 h-4" /> },
     { id: 'shop', label: 'IFDA Shop', icon: <ShoppingBag className="w-4 h-4" /> },
     { id: 'support', label: 'Support & Alerts', icon: <Headphones className="w-4 h-4" /> },
     { id: 'settings', label: 'Settings & UPI', icon: <Settings className="w-4 h-4" /> },
@@ -1200,8 +1211,47 @@ export const AdminDashboardPage: React.FC = () => {
       setCFacultyExp('');
       setCFacultyPhoto('');
       setCFeatured(true);
+      setCModulesDraft(null);
     }
     setCourseFormOpen(true);
+  };
+
+  const loadSixMonthCourseTemplate = () => {
+    setEditingCourse(null);
+    setCCode('CFD-6M');
+    setCName('6-Month Fashion Design Course');
+    setCCategory('Fashion Design');
+    setCDuration('6 Months');
+    setCFees('45000');
+    setCAdmFee('5000');
+    setCInstallments('3');
+    setCImage(ASSETS.COURSE_CFD);
+    setCDesc(
+      'Official 6-Month IFDA Fashion Design program covering Introduction to Fashion Design, Textile Fabric & Colour, Fashion Illustration, Pattern Making & Garment Construction, Garment Details Fitting & Styling, Portfolio & Final Project, and Practical Work & Assessment.'
+    );
+    setCFaculty('IFDA Senior Faculty');
+    setCFacultyRole('Lead Fashion Design Mentor');
+    setCFacultyQual('Master in Fashion & Apparel Design');
+    setCFacultyExp('10+ Years Studio & Industry');
+    setCFeatured(true);
+    setCModulesDraft(
+      SIX_MONTH_CURRICULUM.map((m, idx) => ({
+        id: m.id,
+        number: idx + 1,
+        title: `${m.tag}: ${m.title}`,
+        lessons: m.topics.map((topic, tIdx) => ({
+          id: `${m.id}-l${tIdx + 1}`,
+          title: topic,
+          duration: '45 min',
+          description: m.summary,
+          videoTopics: [m.title, topic],
+          notesFilename: 'IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf',
+          notesUrl: SIX_MONTH_SYLLABUS_PDF_PATH,
+        })),
+      }))
+    );
+    setCourseFormOpen(true);
+    showToast('Loaded official 6-Month Fashion Design syllabus (7 modules, 28 lessons)!');
   };
 
   const handleSaveCourse = async (e: React.FormEvent) => {
@@ -1258,20 +1308,24 @@ export const AdminDashboardPage: React.FC = () => {
             'Verified QR-code IFDA digital certificate',
           ],
           faculty: facultyObj,
-          modules: [
-            {
-              id: 'mod-1',
-              number: 1,
-              title: 'Core Studio Lectures',
-              lessons: [],
-            },
-          ],
+          modules:
+            cModulesDraft && cModulesDraft.length > 0
+              ? cModulesDraft
+              : [
+                  {
+                    id: 'mod-1',
+                    number: 1,
+                    title: 'Core Studio Lectures',
+                    lessons: [],
+                  },
+                ],
           isPublished: true,
         };
 
     await saveCourse(item, !editingCourse);
     setCourseFormOpen(false);
     setEditingCourse(null);
+    setCModulesDraft(null);
   };
 
   const handleAddLessonToCourse = async (e: React.FormEvent) => {
@@ -2199,21 +2253,31 @@ export const AdminDashboardPage: React.FC = () => {
           {/* ================= SECTION: COURSES & LESSONS ================= */}
           {section === 'courses' && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl font-bold text-[#181818]">Courses &amp; Recorded Lectures</h1>
                   <p className="text-xs text-[#666]">
                     Attach Cloudinary video links, Zoom recording URLs, and Cloudinary PDF notes per lesson.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openCourseEditor()}
-                  className="px-4 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Course
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={loadSixMonthCourseTemplate}
+                    className="px-3.5 py-2.5 rounded-xl bg-[#181818] hover:bg-black text-white text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#D4A017]" />
+                    Load 6-Month Syllabus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCourseEditor()}
+                    className="px-4 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add Course
+                  </button>
+                </div>
               </div>
 
               {courseFormOpen && (
@@ -2221,10 +2285,18 @@ export const AdminDashboardPage: React.FC = () => {
                   onSubmit={handleSaveCourse}
                   className="bg-white rounded-xl p-5 border border-[#A50050]/30 space-y-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold">
-                      {editingCourse ? `Edit Course: ${editingCourse.shortCode}` : 'Create New Course'}
-                    </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold">
+                        {editingCourse ? `Edit Course: ${editingCourse.shortCode}` : 'Create New Course'}
+                      </h2>
+                      {!editingCourse && cModulesDraft && cModulesDraft.length > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-md">
+                          {cModulesDraft.length} Modules ·{' '}
+                          {cModulesDraft.reduce((acc, m) => acc + m.lessons.length, 0)} Lessons Ready
+                        </span>
+                      )}
+                    </div>
                     <button type="button" onClick={() => setCourseFormOpen(false)}>
                       <X className="w-4 h-4 text-[#666]" />
                     </button>
@@ -4103,6 +4175,161 @@ export const AdminDashboardPage: React.FC = () => {
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: STUDENTS & ANTI-LEAK DEVICE LOCKS ================= */}
+          {section === 'students' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">
+                    Students &amp; Active Device Locks
+                  </h1>
+                  <p className="text-xs text-[#666] mt-0.5">
+                    Every student is locked to 1 active device at a time to stop account sharing &amp;
+                    video leaks. Reset a student&rsquo;s lock here if they switch phones.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>4-Layer Anti-Leak Active</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 tabular-nums">
+                <div className="bg-white rounded-xl p-4 border border-black/[0.08]">
+                  <p className="text-xs text-[#666]">Registered Students</p>
+                  <p className="text-2xl font-bold text-[#181818] mt-1">{allStudents.length}</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-black/[0.08]">
+                  <p className="text-xs text-[#666]">Active Device Locks</p>
+                  <p className="text-2xl font-bold text-[#A50050] mt-1">
+                    {allStudents.filter((s) => Boolean(s.activeSessionId)).length}
+                  </p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-black/[0.08] col-span-2 sm:col-span-1">
+                  <p className="text-xs text-[#666]">Protection Policy</p>
+                  <p className="text-sm font-bold text-emerald-700 mt-1.5">
+                    1 Device · Forensic Watermark
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search student by name, email, phone, or IFDA Student ID..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+
+              <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06]">
+                  <h2 className="text-sm font-bold">Student Accounts &amp; Active Sessions</h2>
+                </div>
+                {(() => {
+                  const q = studentSearch.trim().toLowerCase();
+                  const filtered = allStudents.filter((s) => {
+                    if (!q) return true;
+                    return (
+                      (s.name || '').toLowerCase().includes(q) ||
+                      (s.email || '').toLowerCase().includes(q) ||
+                      (s.phone || '').toLowerCase().includes(q) ||
+                      (s.studentId || '').toLowerCase().includes(q)
+                    );
+                  });
+
+                  if (filtered.length === 0) {
+                    return (
+                      <p className="p-6 text-xs text-[#666] text-center">
+                        No matching student profiles found.
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <div className="divide-y divide-black/[0.06]">
+                      {filtered.map((stu) => {
+                        const isLocked = Boolean(stu.activeSessionId);
+                        const isResetting = resettingStudentUid === stu.uid;
+                        return (
+                          <div
+                            key={stu.uid || stu.email}
+                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-[#181818] truncate">
+                                  {stu.name || 'IFDA Student'}
+                                </p>
+                                {stu.studentId && (
+                                  <span className="font-mono text-[11px] font-bold text-[#A50050] bg-[#F9E4EF] px-2 py-0.5 rounded-md">
+                                    {stu.studentId}
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    isLocked ? 'text-emerald-700' : 'text-[#777]'
+                                  }`}
+                                >
+                                  · {isLocked ? 'Device Locked' : 'Unlocked'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#666] truncate">
+                                {stu.email || 'No email'}
+                                {stu.phone ? ` · ${stu.phone}` : ''}
+                                {stu.batch ? ` · ${stu.batch}` : ''}
+                              </p>
+                              <p className="text-[11px] text-[#555] flex items-center gap-1.5">
+                                <Smartphone className="w-3.5 h-3.5 text-[#A50050] shrink-0" />
+                                <span className="truncate">
+                                  Active Device:{' '}
+                                  <strong>
+                                    {isLocked
+                                      ? stu.activeDeviceLabel || 'Verified Student Device'
+                                      : 'None (Ready for Login)'}
+                                  </strong>
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {stu.uid && isLocked ? (
+                                <button
+                                  type="button"
+                                  disabled={isResetting}
+                                  onClick={async () => {
+                                    if (!stu.uid) return;
+                                    setResettingStudentUid(stu.uid);
+                                    try {
+                                      await resetStudentDeviceSession(stu.uid);
+                                    } finally {
+                                      setResettingStudentUid(null);
+                                    }
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl bg-[#181818] hover:bg-black disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+                                >
+                                  <RefreshCw
+                                    className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`}
+                                  />
+                                  <span>{isResetting ? 'Resetting...' : 'Reset Device Lock'}</span>
+                                </button>
+                              ) : (
+                                <span className="px-3 py-1.5 rounded-lg bg-[#F5F2F4] text-[#666] text-[11px] font-semibold">
+                                  No Active Lock
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

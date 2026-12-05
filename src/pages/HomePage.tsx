@@ -4,6 +4,8 @@ import {
   BookOpen,
   Calendar,
   ClipboardCheck,
+  Download,
+  FileText,
   GraduationCap,
   Headphones,
   MapPin,
@@ -13,6 +15,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HERO_SLIDES } from '../data/mockData';
+import {
+  SIX_MONTH_CURRICULUM,
+  SIX_MONTH_SYLLABUS_ID,
+  SIX_MONTH_SYLLABUS_PDF_PATH,
+} from '../data/sixMonthCurriculum';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/AppChrome';
 import { ScreenId } from '../types/app';
@@ -309,6 +316,75 @@ export const HomePage: React.FC = () => {
                 </span>
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5B: OFFICIAL 6-MONTH FASHION DESIGN COURSE SYLLABUS & PDF */}
+      <section className="px-3 sm:px-5 pt-3 pb-1">
+        <div className="rounded-2xl bg-[#FAF7F9] border border-[#A50050]/15 overflow-hidden shadow-[0_4px_16px_rgba(165,0,80,0.06)]">
+          <div className="bg-gradient-to-r from-[#A50050] to-[#6E0035] px-4 py-3 flex items-center justify-between gap-2 text-white">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#F0D27A] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#F0D27A] font-semibold">
+                  Official Course PDF
+                </p>
+                <h2 className="text-sm sm:text-base font-bold leading-tight truncate">
+                  6-Month Fashion Design Curriculum
+                </h2>
+              </div>
+            </div>
+            <a
+              href={SIX_MONTH_SYLLABUS_PDF_PATH}
+              download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+              className="px-3 py-1.5 rounded-full bg-[#D4A017] hover:bg-[#C19112] text-[#141008] text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 shrink-0 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>PDF</span>
+            </a>
+          </div>
+
+          <div className="p-3.5 sm:p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {SIX_MONTH_CURRICULUM.map((mod) => (
+                <div
+                  key={mod.id}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left ${
+                    mod.id === 'practical-assessment'
+                      ? 'bg-[#FFFBF0] border-[#D4A017]/35 sm:col-span-2'
+                      : 'bg-white border-black/[0.06]'
+                  }`}
+                >
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide shrink-0 ${
+                      mod.id === 'practical-assessment'
+                        ? 'bg-[#181418] text-[#F0D27A]'
+                        : 'bg-[#F9E4EF] text-[#A50050]'
+                    }`}
+                  >
+                    {mod.tag}
+                  </span>
+                  <span className="text-xs sm:text-[13px] font-semibold text-[#181818] truncate">
+                    {mod.title}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-black/[0.06]">
+              <span className="text-[11px] text-[#5A5A5A] font-medium">
+                Includes full syllabus breakdown &amp; practical assessment guide
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('pdf-viewer', { materialId: SIX_MONTH_SYLLABUS_ID })}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#A50050] hover:underline whitespace-nowrap"
+              >
+                <span>View Full Course PDF</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       </section>

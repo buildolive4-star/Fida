@@ -43,8 +43,16 @@ jobs:
           GITHUB_ACTIONS: "true"
           VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
 
-      - name: Ensure .nojekyll for GitHub Pages
-        run: touch dist/.nojekyll
+      - name: Ensure .nojekyll and preserve custom domain CNAME
+        run: |
+          touch dist/.nojekyll
+          if git fetch origin gh-pages --depth=1 2>/dev/null; then
+            if git show origin/gh-pages:CNAME > dist/CNAME 2>/dev/null && [ -s dist/CNAME ]; then
+              echo "Preserved existing custom domain CNAME: $(cat dist/CNAME)"
+            else
+              rm -f dist/CNAME
+            fi
+          fi
 
       - name: Deploy to gh-pages branch
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
