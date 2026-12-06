@@ -176,7 +176,8 @@ service cloud.firestore {
           'id', 'shortCode', 'name', 'homeDisplayName', 'category', 'duration',
           'fees', 'feesFormatted', 'admissionFee', 'installmentsCount', 'rating', 'studentsCount',
           'mode', 'certificateType', 'image', 'featuredOnHome', 'description',
-          'highlights', 'faculty', 'modules', 'isPublished', 'createdAt', 'updatedAt'
+          'highlights', 'faculty', 'modules', 'syllabusPdfUrl', 'syllabusPdfTitle',
+          'isPublished', 'createdAt', 'updatedAt'
         ])
         && data.id == courseId
         && isNonEmptyString(data.shortCode, 30)
@@ -198,6 +199,8 @@ service cloud.firestore {
         && (!('highlights' in data) || isBoundedList(data.highlights, 20))
         && (!('faculty' in data) || data.faculty is map)
         && (!('modules' in data) || isBoundedList(data.modules, 30))
+        && isOptionalString(data, 'syllabusPdfUrl', 600)
+        && isOptionalString(data, 'syllabusPdfTitle', 180)
         && data.isPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

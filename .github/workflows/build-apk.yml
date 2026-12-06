@@ -67,29 +67,62 @@ jobs:
               out_dir = os.path.join(res_root, folder)
               os.makedirs(out_dir, exist_ok=True)
 
-              # Standard square launcher icon
+              # Standard square launcher icon (full-bleed IFDA gold-white emblem)
               sq = logo.resize((legacy_px, legacy_px), Image.Resampling.LANCZOS)
               sq.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
 
-              # Circular launcher icon
+              # Circular launcher icon (obsidian circle + centered IFDA emblem so all 4 gold corners stay unclipped)
+              rnd_bg = Image.new("RGBA", (legacy_px, legacy_px), (11, 9, 12, 255))
+              rnd_inner = int(legacy_px * 0.72)
+              rnd_logo = logo.resize((rnd_inner, rnd_inner), Image.Resampling.LANCZOS)
+              rnd_off = (legacy_px - rnd_inner) // 2
+              rnd_bg.paste(rnd_logo, (rnd_off, rnd_off), rnd_logo)
               mask = Image.new("L", (legacy_px, legacy_px), 0)
               ImageDraw.Draw(mask).ellipse((0, 0, legacy_px - 1, legacy_px - 1), fill=255)
               rnd = Image.new("RGBA", (legacy_px, legacy_px), (0, 0, 0, 0))
-              rnd.paste(sq, (0, 0), mask)
+              rnd.paste(rnd_bg, (0, 0), mask)
               rnd.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
 
-              # Adaptive icon foreground (72% safe-zone centered on transparent canvas)
+              # Solid obsidian adaptive background PNG (prevents Capacitor default background fallback)
+              bg_png = Image.new("RGBA", (fg_px, fg_px), (11, 9, 12, 255))
+              bg_png.save(os.path.join(out_dir, "ic_launcher_background.png"), "PNG")
+
+              # Adaptive icon foreground (62% safe-zone centered inside 108dp canvas so circle/squircle masks never clip gold corners)
               fg = Image.new("RGBA", (fg_px, fg_px), (0, 0, 0, 0))
-              inner = int(fg_px * 0.72)
+              inner = int(fg_px * 0.62)
               resized = logo.resize((inner, inner), Image.Resampling.LANCZOS)
               offset = (fg_px - inner) // 2
               fg.paste(resized, (offset, offset), resized)
               fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
+          # Remove any stale Capacitor default vector launcher icons that could override mipmap icons
+          for sub in ["drawable", "drawable-v24"]:
+              sub_dir = os.path.join(res_root, sub)
+              if os.path.isdir(sub_dir):
+                  for stale in ["ic_launcher_foreground.xml", "ic_launcher_background.xml"]:
+                      p = os.path.join(sub_dir, stale)
+                      if os.path.exists(p):
+                          os.remove(p)
+
+          # Explicitly enforce Android 8+ adaptive icon XMLs pointing to our IFDA foreground & obsidian background
+          anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+          with open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+
           # Match adaptive icon background to black-gold IFDA emblem
           values_dir = os.path.join(res_root, "values")
           os.makedirs(values_dir, exist_ok=True)
-          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w") as f:
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
               f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B090C</color>\n</resources>\n')
 
           # Guarantee Android launcher label is strictly "IFDA"

@@ -113,6 +113,8 @@
         "highlights": { "type": "array" },
         "faculty": { "type": "object" },
         "modules": { "type": "array" },
+        "syllabusPdfUrl": { "type": "string", "maxLength": 600 },
+        "syllabusPdfTitle": { "type": "string", "maxLength": 180 },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

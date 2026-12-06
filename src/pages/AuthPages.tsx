@@ -39,7 +39,7 @@ export const SplashScreen: React.FC = () => {
 
   const handleLogoTap = () => {
     const now = Date.now();
-    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 4000), now];
     tapTimesRef.current = recent;
     if (recent.length >= 5) {
       tapTimesRef.current = [];
@@ -122,7 +122,7 @@ export const SplashScreen: React.FC = () => {
             initial={{ opacity: 0, scale: 0.8, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-[28px] overflow-hidden bg-black border-2 border-[#D4A017]/80 shadow-[0_20px_60px_rgba(212,160,23,0.28)] focus:outline-none active:scale-[0.98] transition-transform"
+            className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-[28px] overflow-hidden bg-black border-2 border-[#D4A017]/80 shadow-[0_20px_60px_rgba(212,160,23,0.28)] focus:outline-none active:scale-[0.98] transition-transform touch-manipulation"
           >
             <img
               src={ASSETS.APP_LOGO}
@@ -270,7 +270,7 @@ export const LoginPage: React.FC = () => {
 
   const handleBrandTap = () => {
     const now = Date.now();
-    const recent = [...tapTimesRef.current.filter((t) => now - t < 3000), now];
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 4000), now];
     tapTimesRef.current = recent;
     if (recent.length >= 5) {
       tapTimesRef.current = [];
@@ -322,7 +322,7 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={handleBrandTap}
-            className="text-left focus:outline-none select-none"
+            className="text-left focus:outline-none select-none touch-manipulation"
           >
             <IfdaLogoMark />
             <p className="text-xs text-[#555] mt-2 font-medium">Student Learning Portal</p>
@@ -465,7 +465,7 @@ export const LoginPage: React.FC = () => {
    SCREEN 3: IN-APP STUDENT REGISTER SCREEN
 ============================================================ */
 export const RegisterPage: React.FC = () => {
-  const { registerWithEmail, navigate } = useApp();
+  const { registerWithEmail, adminRole, navigate } = useApp();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -474,6 +474,17 @@ export const RegisterPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsEnable, setNeedsEnable] = useState(false);
+  const tapTimesRef = useRef<number[]>([]);
+
+  const handleBrandTap = () => {
+    const now = Date.now();
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 4000), now];
+    tapTimesRef.current = recent;
+    if (recent.length >= 5) {
+      tapTimesRef.current = [];
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+    }
+  };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -503,7 +514,13 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="min-h-[82vh] bg-white px-5 py-6 max-w-md mx-auto w-full">
       <div className="mb-5">
-        <IfdaLogoMark />
+        <button
+          type="button"
+          onClick={handleBrandTap}
+          className="text-left focus:outline-none select-none touch-manipulation"
+        >
+          <IfdaLogoMark />
+        </button>
       </div>
 
       <h1 className="text-2xl font-bold text-[#181818]">Create Student Account</h1>

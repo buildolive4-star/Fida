@@ -28,6 +28,55 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Poppins:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var loc = window.location;
+          var host = (loc.hostname || '').toLowerCase();
+          var search = loc.search || '';
+          var hash = (loc.hash || '').toLowerCase();
+          var params = new URLSearchParams(search);
+          if (
+            params.get('app') === '1' ||
+            params.get('install') === '1' ||
+            params.get('admin') === '1' ||
+            hash === '#admin' ||
+            hash === '#/admin'
+          ) {
+            try {
+              window.sessionStorage.setItem('ifda_enter_app', '1');
+            } catch (_) {}
+            return;
+          }
+          var isStandalone =
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            Boolean(window.navigator && window.navigator.standalone);
+          var isPlatformHost =
+            !host ||
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            loc.protocol === 'capacitor:' ||
+            host.endsWith('.github.io') ||
+            host.endsWith('.run.app') ||
+            host.endsWith('.web.app') ||
+            host.endsWith('.firebaseapp.com');
+          var isRootPath = loc.pathname === '/' || loc.pathname === '/index.html';
+          var alreadyInApp = false;
+          try {
+            alreadyInApp = window.sessionStorage.getItem('ifda_enter_app') === '1';
+          } catch (_) {}
+          if (
+            !isPlatformHost &&
+            !isStandalone &&
+            !alreadyInApp &&
+            isRootPath &&
+            !params.has('payment_status')
+          ) {
+            loc.replace('./download/');
+          }
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body class="bg-[#F8F5F7] text-[#181818] antialiased selection:bg-[#A50050]/15 selection:text-[#A50050]">
     <div id="root"></div>

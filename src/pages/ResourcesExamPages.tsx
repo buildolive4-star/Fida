@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SubPageHeader } from '../components/AppChrome';
+import { StudyMaterialItem } from '../types/app';
 import {
   SIX_MONTH_CURRICULUM,
   SIX_MONTH_SYLLABUS_ID,
@@ -155,14 +156,57 @@ export const StudyMaterialsPage: React.FC = () => {
    SCREEN 13: PDF VIEWER PAGE
 ============================================================ */
 export const PdfViewerPage: React.FC = () => {
-  const { route, studyMaterials, bookmarkedMaterialIds, toggleMaterialBookmark, showToast } =
-    useApp();
+  const {
+    route,
+    courses,
+    studyMaterials,
+    bookmarkedMaterialIds,
+    toggleMaterialBookmark,
+    showToast,
+  } = useApp();
   const allMaterials = useMemo(() => {
     const hasOfficial = studyMaterials.some((m) => m.id === SIX_MONTH_SYLLABUS_ID);
     return hasOfficial ? studyMaterials : [SIX_MONTH_SYLLABUS_MATERIAL, ...studyMaterials];
   }, [studyMaterials]);
+
+  const courseSyllabusMaterial = useMemo<StudyMaterialItem | null>(() => {
+    const targetCourseId = route.params?.courseId;
+    if (!targetCourseId) return null;
+    const found = courses.find((c) => c.id === targetCourseId);
+    if (!found || !found.syllabusPdfUrl?.trim()) return null;
+    const pdfTitle =
+      found.syllabusPdfTitle?.trim() || `${found.name} — Official Syllabus PDF`;
+    return {
+      id: `course-pdf-${found.id}`,
+      title: pdfTitle,
+      category: 'Fashion Design',
+      fileType: 'PDF',
+      pages: Math.max(1, found.modules?.length || 1),
+      fileSize: found.duration,
+      fileName: `${found.name.replace(/[^a-zA-Z0-9]+/g, '_')}_Syllabus.pdf`,
+      pdfUrl: found.syllabusPdfUrl.trim(),
+      updatedAt: 'Official Syllabus',
+      author: found.faculty?.name || 'IFDA Academic Board',
+      previewSections: [
+        {
+          heading: `${found.name} (${found.duration})`,
+          body: found.description || 'Official IFDA course curriculum handbook.',
+        },
+        ...(found.modules || []).map((m) => ({
+          heading: `Module ${m.number}: ${m.title}`,
+          body:
+            m.lessons.length > 0
+              ? m.lessons.map((l) => l.title).join(' · ')
+              : 'Detailed curriculum covered in the attached syllabus PDF above.',
+        })),
+      ],
+    };
+  }, [courses, route.params?.courseId]);
+
   const mat =
-    allMaterials.find((m) => m.id === route.params?.materialId) || allMaterials[0];
+    courseSyllabusMaterial ||
+    allMaterials.find((m) => m.id === route.params?.materialId) ||
+    allMaterials[0];
   const [zoom, setZoom] = useState(100);
 
   if (!mat) {

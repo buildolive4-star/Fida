@@ -450,7 +450,22 @@ function setStoredSessionToken(uid: string, token: string): void {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [history, setHistory] = useState<RouteState[]>([{ screen: 'splash' }]);
+  const [history, setHistory] = useState<RouteState[]>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash.toLowerCase();
+      if (params.get('admin') === '1' || hash === '#admin' || hash === '#/admin') {
+        try {
+          const cleanUrl = `${window.location.pathname}`;
+          window.history.replaceState({}, '', cleanUrl);
+        } catch {
+          // ignore history errors
+        }
+        return [{ screen: 'admin-gate' }];
+      }
+    }
+    return [{ screen: 'splash' }];
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -2528,6 +2543,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       highlights: (course.highlights || []).slice(0, 20),
       faculty: course.faculty,
       modules: (course.modules || []).slice(0, 30),
+      syllabusPdfUrl: (course.syllabusPdfUrl || '').trim().slice(0, 600),
+      syllabusPdfTitle: (course.syllabusPdfTitle || '').trim().slice(0, 180),
       isPublished: course.isPublished !== false,
       updatedAt: serverTimestamp(),
     };

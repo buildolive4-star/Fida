@@ -122,6 +122,8 @@ export interface CourseItem {
   highlights: string[];
   faculty: FacultyInfo;
   modules: CourseModule[];
+  syllabusPdfUrl?: string;
+  syllabusPdfTitle?: string;
   isPublished?: boolean;
 }
 

@@ -168,6 +168,12 @@ export const AllCoursesPage: React.FC = () => {
                       {course.name}
                     </h2>
                     <p className="text-xs text-[#555] mt-1.5 line-clamp-2">{course.description}</p>
+                    {course.syllabusPdfUrl && (
+                      <p className="inline-flex items-center gap-1 mt-2 text-[10.5px] font-semibold text-[#A50050] bg-[#FFF6FA] border border-[#A50050]/15 px-2 py-0.5 rounded-md">
+                        <FileText className="w-3 h-3 shrink-0" />
+                        <span>Syllabus PDF Included</span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-black/[0.06] flex items-center justify-between gap-2">
@@ -370,42 +376,66 @@ export const CourseDetailsPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Official 6-Month Syllabus PDF Download */}
-        {(course.category === 'Fashion Design' ||
-          course.duration.toLowerCase().includes('6')) && (
-          <section className="bg-[#FFF6FA] rounded-2xl p-4 border border-[#A50050]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#A50050]/10 flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4 text-[#A50050]" />
+        {/* Course-Specific Syllabus PDF Download (Uploaded by Admin for 1-Year, 6-Month, or any course) */}
+        {(() => {
+          const customPdfUrl = course.syllabusPdfUrl?.trim() || '';
+          const isSixMonthCourse =
+            !customPdfUrl &&
+            course.duration.toLowerCase().includes('6') &&
+            course.category === 'Fashion Design';
+          const resolvedPdfUrl = customPdfUrl || (isSixMonthCourse ? SIX_MONTH_SYLLABUS_PDF_PATH : '');
+          if (!resolvedPdfUrl) return null;
+
+          const resolvedTitle =
+            course.syllabusPdfTitle?.trim() ||
+            (customPdfUrl
+              ? `${course.name} — Official Syllabus PDF`
+              : 'Official 6-Month Fashion Design Syllabus PDF');
+          const isExternalUrl = /^https?:\/\//i.test(resolvedPdfUrl);
+          const downloadName = `${course.name.replace(/[^a-zA-Z0-9]+/g, '-')}-Syllabus.pdf`;
+
+          return (
+            <section className="bg-[#FFF6FA] rounded-2xl p-4 border border-[#A50050]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#A50050]/10 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4 text-[#A50050]" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#181818] truncate">{resolvedTitle}</p>
+                  <p className="text-[11px] text-[#555] mt-0.5">
+                    {course.duration} · Official IFDA Course Curriculum &amp; Brochure PDF
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-bold text-[#181818]">
-                  Official 6-Month Fashion Design Syllabus PDF
-                </p>
-                <p className="text-[11px] text-[#555] mt-0.5">
-                  Includes Month 1–6 breakdown &amp; Practical Work &amp; Assessment criteria.
-                </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      'pdf-viewer',
+                      customPdfUrl
+                        ? { courseId: course.id }
+                        : { materialId: SIX_MONTH_SYLLABUS_ID }
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs font-semibold text-[#181818]"
+                >
+                  Preview
+                </button>
+                <a
+                  href={resolvedPdfUrl}
+                  download={isExternalUrl ? undefined : downloadName}
+                  target={isExternalUrl ? '_blank' : undefined}
+                  rel={isExternalUrl ? 'noopener noreferrer' : undefined}
+                  className="px-3.5 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download PDF</span>
+                </a>
               </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => navigate('pdf-viewer', { materialId: SIX_MONTH_SYLLABUS_ID })}
-                className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs font-semibold text-[#181818]"
-              >
-                Preview
-              </button>
-              <a
-                href={SIX_MONTH_SYLLABUS_PDF_PATH}
-                download="IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
-                className="px-3.5 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download PDF</span>
-              </a>
-            </div>
-          </section>
-        )}
+            </section>
+          );
+        })()}
       </div>
 
       {/* Bottom Sticky CTA - sits flush above BottomNavBar with zero gap */}

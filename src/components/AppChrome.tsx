@@ -127,12 +127,12 @@ export const MainHeader: React.FC = () => {
 
   const handleBrandTap = () => {
     const now = Date.now();
-    const recent = [...tapTimesRef.current.filter((t) => now - t < 3500), now];
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 4000), now];
     tapTimesRef.current = recent;
 
-    if (recent.length >= 5 && adminRole !== 'none') {
+    if (recent.length >= 5) {
       tapTimesRef.current = [];
-      navigate('admin-dashboard');
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
       return;
     }
 
@@ -158,7 +158,7 @@ export const MainHeader: React.FC = () => {
           <button
             type="button"
             onClick={handleBrandTap}
-            className="text-left focus:outline-none min-w-0 select-none"
+            className="text-left focus:outline-none min-w-0 select-none touch-manipulation"
           >
             <IfdaLogoMark />
             <p className="xs:hidden text-[8.5px] font-medium text-[#666666] mt-0.5 truncate">
@@ -326,6 +326,18 @@ export const NavigationDrawer: React.FC = () => {
     firebaseUser,
     adminRole,
   } = useApp();
+  const drawerTapTimesRef = useRef<number[]>([]);
+
+  const handleDrawerBrandTap = () => {
+    const now = Date.now();
+    const recent = [...drawerTapTimesRef.current.filter((t) => now - t < 4000), now];
+    drawerTapTimesRef.current = recent;
+    if (recent.length >= 5) {
+      drawerTapTimesRef.current = [];
+      setDrawerOpen(false);
+      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+    }
+  };
 
   const items: { label: string; screen: ScreenId; icon: React.ReactNode }[] = [
     { label: 'Home', screen: 'home', icon: <Home className="w-[18px] h-[18px]" /> },
@@ -366,7 +378,13 @@ export const NavigationDrawer: React.FC = () => {
             {/* Drawer Header */}
             <div className="p-4 bg-gradient-to-br from-[#F9E4EF] via-white to-[#F8DDEB]/40 border-b border-[#A50050]/10">
               <div className="flex items-center justify-between mb-4">
-                <IfdaLogoMark compact />
+                <button
+                  type="button"
+                  onClick={handleDrawerBrandTap}
+                  className="text-left focus:outline-none select-none touch-manipulation"
+                >
+                  <IfdaLogoMark compact />
+                </button>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}

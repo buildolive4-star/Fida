@@ -927,6 +927,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [cFacultyExp, setCFacultyExp] = useState('');
   const [cFacultyPhoto, setCFacultyPhoto] = useState('');
   const [cFeatured, setCFeatured] = useState(true);
+  const [cSyllabusPdfUrl, setCSyllabusPdfUrl] = useState('');
+  const [cSyllabusPdfTitle, setCSyllabusPdfTitle] = useState('');
   const [cModulesDraft, setCModulesDraft] = useState<CourseModule[] | null>(null);
   const [studentSearch, setStudentSearch] = useState('');
   const [resettingStudentUid, setResettingStudentUid] = useState<string | null>(null);
@@ -1194,6 +1196,8 @@ export const AdminDashboardPage: React.FC = () => {
       setCFacultyExp(course.faculty?.experience || '');
       setCFacultyPhoto(course.faculty?.photo || '');
       setCFeatured(Boolean(course.featuredOnHome));
+      setCSyllabusPdfUrl(course.syllabusPdfUrl || '');
+      setCSyllabusPdfTitle(course.syllabusPdfTitle || '');
     } else {
       setEditingCourse(null);
       setCCode('');
@@ -1211,6 +1215,8 @@ export const AdminDashboardPage: React.FC = () => {
       setCFacultyExp('');
       setCFacultyPhoto('');
       setCFeatured(true);
+      setCSyllabusPdfUrl('');
+      setCSyllabusPdfTitle('');
       setCModulesDraft(null);
     }
     setCourseFormOpen(true);
@@ -1234,6 +1240,8 @@ export const AdminDashboardPage: React.FC = () => {
     setCFacultyQual('Master in Fashion & Apparel Design');
     setCFacultyExp('10+ Years Studio & Industry');
     setCFeatured(true);
+    setCSyllabusPdfUrl(SIX_MONTH_SYLLABUS_PDF_PATH);
+    setCSyllabusPdfTitle('6-Month Fashion Design Course Syllabus (Official PDF)');
     setCModulesDraft(
       SIX_MONTH_CURRICULUM.map((m, idx) => ({
         id: m.id,
@@ -1283,6 +1291,8 @@ export const AdminDashboardPage: React.FC = () => {
           description: cDesc.trim(),
           featuredOnHome: cFeatured,
           faculty: facultyObj,
+          syllabusPdfUrl: cSyllabusPdfUrl.trim(),
+          syllabusPdfTitle: cSyllabusPdfTitle.trim(),
         }
       : {
           id: makeSafeDocId('course', cCode || cName),
@@ -1308,6 +1318,8 @@ export const AdminDashboardPage: React.FC = () => {
             'Verified QR-code IFDA digital certificate',
           ],
           faculty: facultyObj,
+          syllabusPdfUrl: cSyllabusPdfUrl.trim(),
+          syllabusPdfTitle: cSyllabusPdfTitle.trim(),
           modules:
             cModulesDraft && cModulesDraft.length > 0
               ? cModulesDraft
@@ -1326,6 +1338,8 @@ export const AdminDashboardPage: React.FC = () => {
     setCourseFormOpen(false);
     setEditingCourse(null);
     setCModulesDraft(null);
+    setCSyllabusPdfUrl('');
+    setCSyllabusPdfTitle('');
   };
 
   const handleAddLessonToCourse = async (e: React.FormEvent) => {
@@ -2515,6 +2529,71 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Per-Course Syllabus / Brochure PDF Upload (Works for 6-Month, 1-Year, 2-Year, etc.) */}
+                  <div className="p-3.5 rounded-xl bg-[#FFF6FA] border border-[#A50050]/20 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#A50050] flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5" />
+                          Course Syllabus / Brochure PDF (Optional)
+                        </p>
+                        <p className="text-[11px] text-[#555] mt-0.5">
+                          Upload this course&rsquo;s own Syllabus PDF (e.g. 1-Year, 6-Month, or
+                          Diploma PDF) — students will see &amp; download it directly inside this
+                          course.
+                        </p>
+                      </div>
+                      {cSyllabusPdfUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCSyllabusPdfUrl('');
+                            setCSyllabusPdfTitle('');
+                          }}
+                          className="text-[11px] font-semibold text-red-600 hover:underline shrink-0"
+                        >
+                          Remove PDF
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      value={cSyllabusPdfTitle}
+                      onChange={(e) => setCSyllabusPdfTitle(e.target.value)}
+                      placeholder="PDF Title (e.g. 1-Year Fashion Design Course Syllabus PDF)"
+                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                    />
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        value={cSyllabusPdfUrl}
+                        onChange={(e) => setCSyllabusPdfUrl(e.target.value)}
+                        placeholder="Course Syllabus PDF URL (or tap Upload Course PDF)"
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                      />
+                      <CloudinaryUploadBtn
+                        accept=".pdf,application/pdf"
+                        resourceType="auto"
+                        label="Upload Course PDF"
+                        onUploaded={(url) => {
+                          setCSyllabusPdfUrl(url);
+                          if (!cSyllabusPdfTitle.trim() && cName.trim()) {
+                            setCSyllabusPdfTitle(`${cName.trim()} — Official Syllabus PDF`);
+                          }
+                        }}
+                      />
+                    </div>
+
+                    {cSyllabusPdfUrl.trim() && (
+                      <p className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          Syllabus PDF attached and ready to publish with this course.
+                        </span>
+                      </p>
+                    )}
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-semibold text-[#555] mb-1">
                       Course Description
@@ -2569,6 +2648,12 @@ export const AdminDashboardPage: React.FC = () => {
                             <p className="text-[11px] text-[#777] truncate">
                               Faculty: {course.faculty?.name} ({course.faculty?.qualification})
                             </p>
+                            {course.syllabusPdfUrl && (
+                              <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                <FileText className="w-3 h-3" />
+                                Syllabus PDF Attached
+                              </span>
+                            )}
                           </div>
                         </div>
 
