@@ -514,6 +514,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const toastTimerRef = useRef<number | null>(null);
   const coAdminLoginInFlightRef = useRef<boolean>(false);
+  const registrationInFlightRef = useRef<boolean>(false);
   const claimingSessionRef = useRef<boolean>(false);
   const showToast = (msg: string, durationMs = 3200) => {
     setToastMessage(msg);
@@ -671,8 +672,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      // Sync real student profile in users/{uid} (skip internal Co-Admin auth accounts)
-      if (!isCoAdminInternalAccount) {
+      // Sync real student profile in users/{uid} (skip internal Co-Admin auth accounts
+      // and skip while registerWithEmail is actively creating the new student profile)
+      if (!isCoAdminInternalAccount && !registrationInFlightRef.current) {
         try {
           const userRef = doc(db, 'users', user.uid);
           const userSnap = await getDoc(userRef);
@@ -1448,9 +1450,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (password.length < 6) {
       return { ok: false, error: 'Password must be at least 6 characters long.' };
     }
+    registrationInFlightRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       await updateFirebaseProfile(cred.user, { displayName: cleanName });
+      // Ensure fresh auth token is active on Firestore client before initial profile write
+      await cred.user.getIdToken(true);
 
       const newProfile: StudentProfile = {
         ...EMPTY_PROFILE,
@@ -1461,19 +1466,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         studentId: `IFDA-${new Date().getFullYear()}-${cred.user.uid.slice(0, 4).toUpperCase()}`,
       };
       const sessionToken = createSessionToken();
+      const deviceLabel = getDeviceLabel().slice(0, 120);
       setStoredSessionToken(cred.user.uid, sessionToken);
       claimingSessionRef.current = true;
       setProfile(newProfile);
 
       try {
-        await setDoc(doc(db, 'users', cred.user.uid), {
-          ...newProfile,
-          uid: cred.user.uid,
-          activeSessionId: sessionToken,
-          activeDeviceLabel: getDeviceLabel().slice(0, 120),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        const userRef = doc(db, 'users', cred.user.uid);
+        const existingSnap = await getDoc(userRef);
+        if (existingSnap.exists()) {
+          // Only update owner-mutable keys permitted by firestore.rules
+          await updateDoc(userRef, {
+            name: newProfile.name,
+            phone: newProfile.phone,
+            activeSessionId: sessionToken,
+            activeDeviceLabel: deviceLabel,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(userRef, {
+            ...newProfile,
+            uid: cred.user.uid,
+            activeSessionId: sessionToken,
+            activeDeviceLabel: deviceLabel,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
       } finally {
         window.setTimeout(() => {
           claimingSessionRef.current = false;
@@ -1485,6 +1504,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true };
     } catch (err) {
       return mapFirebaseAuthError(err, 'Could not create student account.');
+    } finally {
+      registrationInFlightRef.current = false;
     }
   };
 

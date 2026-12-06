@@ -130,9 +130,9 @@ export const MainHeader: React.FC = () => {
     const recent = [...tapTimesRef.current.filter((t) => now - t < 3500), now];
     tapTimesRef.current = recent;
 
-    if (recent.length >= 5) {
+    if (recent.length >= 5 && adminRole !== 'none') {
       tapTimesRef.current = [];
-      navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate');
+      navigate('admin-dashboard');
       return;
     }
 
@@ -423,7 +423,7 @@ export const NavigationDrawer: React.FC = () => {
             {/* Footer Actions */}
             <div className="p-3 border-t border-black/[0.06] space-y-1.5">
               <PWAInstallButton variant="drawer" />
-              {adminRole !== 'none' ? (
+              {adminRole !== 'none' && (
                 <button
                   type="button"
                   onClick={() => navigate('admin-dashboard')}
@@ -431,15 +431,6 @@ export const NavigationDrawer: React.FC = () => {
                 >
                   <ShieldCheck className="w-4 h-4 text-[#D4A017]" />
                   Open Admin Panel
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate('admin-gate')}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#444] bg-[#FAF7F9] hover:bg-[#F9E4EF] border border-black/10 transition"
-                >
-                  <ShieldCheck className="w-4 h-4 text-[#A50050]" />
-                  Admin / Co-Admin Login
                 </button>
               )}
               {!firebaseUser ? (

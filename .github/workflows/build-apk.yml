@@ -92,6 +92,17 @@ jobs:
           with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w") as f:
               f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B090C</color>\n</resources>\n')
 
+          # Guarantee Android launcher label is strictly "IFDA"
+          strings_path = os.path.join(values_dir, "strings.xml")
+          if os.path.exists(strings_path):
+              import re
+              with open(strings_path, "r", encoding="utf-8") as sf:
+                  stxt = sf.read()
+              stxt = re.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">IFDA</string>', stxt)
+              stxt = re.sub(r'<string name="title_activity_main">[^<]*</string>', '<string name="title_activity_main">IFDA</string>', stxt)
+              with open(strings_path, "w", encoding="utf-8") as sf:
+                  sf.write(stxt)
+
           # Replace Capacitor default splash screens with dark obsidian + centered IFDA emblem
           for root, _, files in os.walk(res_root):
               for fname in files:
@@ -107,7 +118,7 @@ jobs:
                       badge = logo.resize((badge_size, badge_size), Image.Resampling.LANCZOS)
                       canvas.paste(badge, ((w - badge_size) // 2, (h - badge_size) // 2), badge)
                       canvas.convert("RGB").save(sp_path, "PNG")
-          print("Applied IFDA launcher icons and splash screens successfully.")
+          print("Applied IFDA launcher icons, IFDA app name, and splash screens successfully.")
           PY
 
       - name: Enable Native Android Security (FLAG_SECURE), External Chrome Checkout & Live Camera/Mic Permissions

@@ -930,11 +930,11 @@
 			<key>IsRemovable</key>
 			<true/>
 			<key>Label</key>
-			<string>IFDA App</string>
+			<string>IFDA</string>
 			<key>PayloadDescription</key>
-			<string>Adds the official IFDA Student App to your iPhone Home Screen.</string>
+			<string>Adds the official IFDA app to your iPhone Home Screen.</string>
 			<key>PayloadDisplayName</key>
-			<string>IFDA App</string>
+			<string>IFDA</string>
 			<key>PayloadIdentifier</key>
 			<string>com.ifda.studentapp.webclip</string>
 			<key>PayloadOrganization</key>
@@ -952,9 +952,9 @@
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
-	<string>Official IFDA Student Learning App for iPhone &amp; iPad (Full-Screen, Never Expires).</string>
+	<string>Official IFDA app for iPhone &amp; iPad (Full-Screen, Never Expires).</string>
 	<key>PayloadDisplayName</key>
-	<string>IFDA Student App</string>
+	<string>IFDA</string>
 	<key>PayloadIdentifier</key>
 	<string>com.ifda.studentapp.profile</string>
 	<key>PayloadOrganization</key>

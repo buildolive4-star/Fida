@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'IFDA – Institute of Fashion Design & Art',
-          short_name: 'IFDA App',
+          name: 'IFDA',
+          short_name: 'IFDA',
           description:
             'Official Student Learning App for IFDA – Institute of Fashion Design & Art. Courses, admissions, live classes, study materials, exams, events, and certificates.',
           theme_color: '#0B090C',
