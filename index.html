@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <title>IFDA</title>
+    <meta
+      name="description"
+      content="Official Student Learning App for IFDA – Institute of Fashion Design & Art. Explore fashion courses, online admissions, live classes, study materials, exams, events, and verified certificates."
+    />
+    <meta property="og:title" content="IFDA" />
+    <meta
+      property="og:description"
+      content="Learn • Create • Design • Inspire. Official Student Learning Portal & Mobile App for IFDA Fashion Institute."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0B090C" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="IFDA" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Poppins:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var loc = window.location;
+          var host = (loc.hostname || '').toLowerCase();
+          var search = loc.search || '';
+          var hash = (loc.hash || '').toLowerCase();
+          var params = new URLSearchParams(search);
+          if (
+            params.get('app') === '1' ||
+            params.get('install') === '1' ||
+            params.get('admin') === '1' ||
+            hash === '#admin' ||
+            hash === '#/admin'
+          ) {
+            try {
+              window.sessionStorage.setItem('ifda_enter_app', '1');
+            } catch (_) {}
+            return;
+          }
+          var isStandalone =
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            Boolean(window.navigator && window.navigator.standalone);
+          var isPlatformHost =
+            !host ||
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            loc.protocol === 'capacitor:' ||
+            host.endsWith('.github.io') ||
+            host.endsWith('.run.app') ||
+            host.endsWith('.web.app') ||
+            host.endsWith('.firebaseapp.com');
+          var isRootPath = loc.pathname === '/' || loc.pathname === '/index.html';
+          var alreadyInApp = false;
+          try {
+            alreadyInApp = window.sessionStorage.getItem('ifda_enter_app') === '1';
+          } catch (_) {}
+          if (
+            !isPlatformHost &&
+            !isStandalone &&
+            !alreadyInApp &&
+            isRootPath &&
+            !params.has('payment_status')
+          ) {
+            loc.replace('./download/');
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-CSwGXX4X.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C7TAZEon.css">
+  <link rel="manifest" href="./manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script></head>
+  <body class="bg-[#F8F5F7] text-[#181818] antialiased selection:bg-[#A50050]/15 selection:text-[#A50050]">
+    <div id="root"></div>
+  </body>
+</html>
