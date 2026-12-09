@@ -17,10 +17,10 @@ import {
   VideoOff,
 } from 'lucide-react';
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -180,17 +180,31 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
         }
 
         const roomDocRef = doc(db, 'webrtcRooms', roomId);
+        const safeTitle = (liveClass.title || 'IFDA Live Studio').trim().slice(0, 180) || 'IFDA Live Studio';
+        const safeHostName = (displayName || 'IFDA Faculty').trim().slice(0, 120) || 'IFDA Faculty';
         try {
-          await setDoc(roomDocRef, {
-            id: roomId,
-            classId: liveClass.id,
-            title: liveClass.title.slice(0, 180),
-            hostUid: user.uid,
-            hostName: displayName.slice(0, 120),
-            isLive: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          const existingRoom = await getDoc(roomDocRef).catch(() => null);
+          if (existingRoom && existingRoom.exists()) {
+            await updateDoc(roomDocRef, {
+              classId: liveClass.id,
+              title: safeTitle,
+              hostUid: user.uid,
+              hostName: safeHostName,
+              isLive: true,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(roomDocRef, {
+              id: roomId,
+              classId: liveClass.id,
+              title: safeTitle,
+              hostUid: user.uid,
+              hostName: safeHostName,
+              isLive: true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
         } catch (err) {
           handleFirestoreError(err, OperationType.WRITE, `webrtcRooms/${roomId}`);
         }
@@ -317,10 +331,12 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
           }
         );
       } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to start live broadcast.';
+        const isFirestoreErr = msg.includes('operationType') || msg.includes('permissions');
         setErrorMsg(
-          err instanceof Error
-            ? `Camera/Microphone access needed to broadcast: ${err.message}`
-            : 'Unable to access camera or microphone.'
+          isFirestoreErr
+            ? 'Unable to open live studio room right now. Please sign in as Admin/Co-Admin and retry.'
+            : `Camera/Microphone access needed to broadcast: ${msg}`
         );
       }
     };
@@ -377,11 +393,13 @@ export const WebRTCLiveRoom: React.FC<WebRTCLiveRoomProps> = ({
           };
 
           const myPeerRef = doc(db, `webrtcRooms/${roomId}/peers`, user.uid);
+          const safeStudentName = (displayName || 'IFDA Student').trim().slice(0, 120) || 'IFDA Student';
           try {
+            await deleteDoc(myPeerRef).catch(() => {});
             await setDoc(myPeerRef, {
               peerId: user.uid,
               userId: user.uid,
-              studentName: displayName.slice(0, 120),
+              studentName: safeStudentName,
               status: 'joining',
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),

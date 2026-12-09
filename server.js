@@ -26,6 +26,7 @@ const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.web\.app$/i,
   /^https:\/\/[a-z0-9-]+\.firebaseapp\.com$/i,
   /^https:\/\/[a-z0-9-]+\.github\.io$/i,
+  /^https:\/\/(www\.)?ifda\.co\.in$/i,
 ];
 
 app.use(

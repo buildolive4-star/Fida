@@ -998,7 +998,7 @@ service cloud.firestore {
       allow update: if isAnyAdmin()
         && isValidId(roomId)
         && isValidWebrtcRoom(incoming(), roomId)
-        && incoming().createdAt == existing().createdAt
+        && (incoming().createdAt == existing().createdAt || incoming().createdAt == request.time)
         && incoming().updatedAt == request.time;
       allow delete: if isAnyAdmin() && isValidId(roomId);
 
@@ -1026,8 +1026,16 @@ service cloud.firestore {
             || (
               existing().userId == request.auth.uid
               && incoming().userId == existing().userId
-              && incoming().createdAt == existing().createdAt
-              && incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'answerType', 'status', 'updatedAt'])
+              && (
+                (
+                  incoming().createdAt == existing().createdAt
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'answerType', 'status', 'updatedAt'])
+                )
+                || (
+                  incoming().status == 'joining'
+                  && incoming().createdAt == request.time
+                )
+              )
             )
           );
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(peerId) && (existing().userId == request.auth.uid || isAnyAdmin());
