@@ -4,7 +4,9 @@ import {
   BookOpen,
   Calendar,
   ClipboardCheck,
+  Film,
   GraduationCap,
+  Headphones,
   MapPin,
   Play,
   Scissors,
@@ -64,36 +66,48 @@ export const HomePage: React.FC = () => {
     label: string;
     screen: ScreenId;
     icon: React.ReactNode;
+    accent?: 'chalkboard';
   }[] = [
     {
       label: 'Live Classes',
       screen: 'live-classes',
-      icon: <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-[#A50050] text-[#A50050]" />,
-    },
-    {
-      label: 'Sloper',
-      screen: 'sloper',
-      icon: <Scissors className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+      icon: <Play className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 fill-[#A50050] text-[#A50050]" />,
     },
     {
       label: 'Study Materials',
       screen: 'study-materials',
-      icon: <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+      icon: <BookOpen className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
     },
     {
       label: 'Online Tests',
       screen: 'online-tests',
-      icon: <ClipboardCheck className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+      icon: <ClipboardCheck className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Chalkboard',
+      screen: 'chalkboard',
+      accent: 'chalkboard',
+      icon: <Film className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#F5D372]" strokeWidth={2.1} />,
     },
     {
       label: 'IFDA Shop',
       screen: 'shop',
-      icon: <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+      icon: <ShoppingBag className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
     },
     {
       label: 'Certificates',
       screen: 'certificates',
-      icon: <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+      icon: <Trophy className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Expert Support',
+      screen: 'support',
+      icon: <Headphones className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
+      label: 'Sloper',
+      screen: 'sloper',
+      icon: <Scissors className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5 text-[#A50050]" strokeWidth={2.1} />,
     },
   ];
 
@@ -342,18 +356,24 @@ export const HomePage: React.FC = () => {
       {/* SECTION 5: QUICK ACCESS FEATURES STRIP (#F9E4EF) */}
       <section className="px-3 sm:px-5 py-2">
         <div className="bg-[#F9E4EF] rounded-2xl border border-[#A50050]/15 p-2 sm:p-3">
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 sm:gap-1.5">
             {quickFeatures.map((feat) => (
               <button
                 key={feat.label}
                 type="button"
                 onClick={() => navigate(feat.screen)}
-                className="flex flex-col items-center justify-center gap-1.5 px-1.5 py-2 min-h-[64px] hover:bg-white/55 rounded-xl transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A50050]"
+                className="flex flex-col items-center justify-center gap-1.5 px-1 py-2 min-h-[64px] hover:bg-white/55 rounded-xl transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A50050]"
               >
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/90 flex items-center justify-center shadow-xs">
+                <div
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shadow-xs ${
+                    feat.accent === 'chalkboard'
+                      ? 'bg-[#183B2B] ring-2 ring-[#8A613B]/75'
+                      : 'bg-white/90'
+                  }`}
+                >
                   {feat.icon}
                 </div>
-                <span className="text-[10px] sm:text-xs font-semibold text-[#181818] leading-tight text-center">
+                <span className="text-[9.5px] sm:text-[11px] font-semibold text-[#181818] leading-tight text-center">
                   {feat.label}
                 </span>
               </button>

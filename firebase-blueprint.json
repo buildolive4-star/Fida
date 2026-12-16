@@ -565,6 +565,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "offerTitle", "offerType", "fullName", "mobile", "state", "feeAmount", "status", "createdAt", "updatedAt"]
+    },
+    "ChalkboardVideo": {
+      "title": "ChalkboardVideo",
+      "description": "Vertical 9:16 chalkboard drafting and fashion tutorial videos published by IFDA admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 60 },
+        "duration": { "type": "string", "maxLength": 30 },
+        "instructor": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "videoUrl": { "type": "string", "maxLength": 800 },
+        "posterUrl": { "type": "string", "maxLength": 600 },
+        "stepsSummary": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAtLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "videoUrl", "isPublished", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -675,6 +696,10 @@
     "/offerRegistrations/{regId}": {
       "schema": { "$ref": "#/entities/OfferRegistration" },
       "description": "Homepage competition, entrance test, and offer popup registrations."
+    },
+    "/chalkboardVideos/{videoId}": {
+      "schema": { "$ref": "#/entities/ChalkboardVideo" },
+      "description": "Vertical 9:16 chalkboard drafting tutorial videos published by IFDA admins."
     }
   }
 }

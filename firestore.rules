@@ -1218,5 +1218,48 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow delete: if isAnyAdmin() && isValidId(regId);
     }
+
+    // =========================================================================
+    // CHALKBOARD 9:16 VERTICAL DRAFTING & TUTORIAL VIDEOS
+    // =========================================================================
+    function isValidChalkboardVideo(data, videoId) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'videoUrl', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'duration', 'instructor', 'description',
+          'videoUrl', 'posterUrl', 'stepsSummary', 'isPublished', 'createdAtLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == videoId
+        && isNonEmptyString(data.title, 180)
+        && isNonEmptyString(data.category, 60)
+        && isOptionalString(data, 'duration', 30)
+        && isOptionalString(data, 'instructor', 120)
+        && isOptionalString(data, 'description', 1200)
+        && isNonEmptyString(data.videoUrl, 800)
+        && isOptionalString(data, 'posterUrl', 600)
+        && (!('stepsSummary' in data) || isBoundedList(data.stepsSummary, 20))
+        && data.isPublished is bool
+        && isOptionalString(data, 'createdAtLabel', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /chalkboardVideos/{videoId} {
+      allow get: if isValidId(videoId) && (existing().isPublished == true || isAnyAdmin());
+      allow list: if existing().isPublished == true || isAnyAdmin();
+      allow create: if isAnyAdmin()
+        && isValidId(videoId)
+        && isValidChalkboardVideo(incoming(), videoId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAnyAdmin()
+        && isValidId(videoId)
+        && isValidChalkboardVideo(incoming(), videoId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAnyAdmin() && isValidId(videoId);
+    }
   }
 }

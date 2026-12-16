@@ -30,7 +30,18 @@ jobs:
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build web app bundle
-        run: npm run build
+        run: |
+          npm run build
+          # Remove unused chat/debug screenshots from dist/ so APK stays fast & lightweight (~6-8 MB instead of 30+ MB)
+          if [ -d dist/assets/aistudio ]; then
+            find dist/assets/aistudio -type f \
+              ! -name "IMG-20261127-WA0040_79d5f9af.jpg" \
+              ! -name "logo_skill_india.png" \
+              ! -name "logo_nsdc.png" \
+              ! -name "VID-20261216-WA0005_3eb3f573.mp4" \
+              -delete
+          fi
+          rm -rf dist/download dist/ios
         env:
           GITHUB_ACTIONS: "true"
           VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
@@ -514,11 +525,12 @@ jobs:
           name: IFDA Student App (Signed Release APK + iOS Profile + server.js)
           body: |
             ## Direct Downloads (Official Signed Release)
-            - **Zero-Warning Official App Download Page (Android + iPhone + PWA)**: https://buildolive4-star.github.io/Fida/download/
-            - **Android Signed Release APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
-            - **6-Month Fashion Design Course Syllabus PDF**: https://buildolive4-star.github.io/Fida/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf
-            - **iPhone (iOS) Guided Setup Page**: https://buildolive4-star.github.io/Fida/ios/
-            - **iPhone (iOS) Direct Profile (`.mobileconfig`)**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig
+            - **Fast Direct Android APK (Recommended — works on all Indian networks)**: https://ifda.co.in/IFDA-Student-App.apk
+            - **Official App Download Page (Android + iPhone + PWA)**: https://ifda.co.in/download/
+            - **GitHub Mirror Android Signed Release APK**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.apk
+            - **6-Month Fashion Design Course Syllabus PDF**: https://ifda.co.in/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf
+            - **iPhone (iOS) Guided Setup Page**: https://ifda.co.in/ios/
+            - **iPhone (iOS) Direct Profile (`.mobileconfig`)**: https://ifda.co.in/IFDA-iOS-App.mobileconfig
             - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
 
             ### Build Security Info
@@ -531,16 +543,48 @@ jobs:
             server.js
           make_latest: true
 
+      - name: Mirror Signed APK Directly to ifda.co.in (gh-pages CDN)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        run: |
+          set -euo pipefail
+          WORK_DIR="/tmp/gh-pages-apk"
+          rm -rf "$WORK_DIR"
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$WORK_DIR"
+          cp IFDA-Student-App.apk "$WORK_DIR/IFDA-Student-App.apk"
+          cd "$WORK_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add IFDA-Student-App.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish latest IFDA-Student-App.apk (run #${GITHUB_RUN_NUMBER})"
+            for attempt in 1 2 3; do
+              if git push origin gh-pages; then
+                echo "Published direct APK to https://ifda.co.in/IFDA-Student-App.apk"
+                break
+              fi
+              echo "Push conflict (attempt $attempt), rebasing onto latest gh-pages..."
+              git fetch origin gh-pages --depth=1
+              git reset --soft origin/gh-pages
+              cp "$GITHUB_WORKSPACE/IFDA-Student-App.apk" "$WORK_DIR/IFDA-Student-App.apk"
+              git add IFDA-Student-App.apk
+              git commit -m "chore: publish latest IFDA-Student-App.apk (run #${GITHUB_RUN_NUMBER})" || true
+              sleep 3
+            done
+          else
+            echo "IFDA-Student-App.apk unchanged on gh-pages."
+          fi
+
       - name: Print Direct Download Links in Workflow Summary
         run: |
           {
             echo "## IFDA Direct Download Links (Signed Release)"
             echo ""
-            echo "- **Zero-Warning Official App Download Page**: https://buildolive4-star.github.io/Fida/download/"
-            echo "- **Download Signed Android APK (`IFDA-Student-App.apk`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
-            echo "- **6-Month Fashion Design Course Syllabus PDF**: https://buildolive4-star.github.io/Fida/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
-            echo "- **iPhone (iOS) Setup Page**: https://buildolive4-star.github.io/Fida/ios/"
-            echo "- **iPhone (iOS) Profile File**: https://buildolive4-star.github.io/Fida/IFDA-iOS-App.mobileconfig"
+            echo "- **Fast Direct Android APK (`ifda.co.in`)**: https://ifda.co.in/IFDA-Student-App.apk"
+            echo "- **Official App Download Page**: https://ifda.co.in/download/"
+            echo "- **GitHub Mirror Android APK**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.apk"
+            echo "- **6-Month Fashion Design Course Syllabus PDF**: https://ifda.co.in/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf"
+            echo "- **iPhone (iOS) Setup Page**: https://ifda.co.in/ios/"
+            echo "- **iPhone (iOS) Profile File**: https://ifda.co.in/IFDA-iOS-App.mobileconfig"
             echo "- **Download Payment Server (`server.js`)**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/server.js"
             echo ""
             echo "**Release APK SHA-256**: \`${{ steps.build_apk.outputs.apk_sha256 }}\`"

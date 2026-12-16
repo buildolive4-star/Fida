@@ -29,6 +29,7 @@ import {
   AttendanceRecord,
   BottomTabId,
   CertificateRecord,
+  ChalkboardVideoItem,
   CoAdminPermission,
   CoAdminRecord,
   CourseDiscussionPost,
@@ -128,6 +129,7 @@ interface AppContextValue {
   onlineTests: OnlineTestItem[];
   events: FashionEvent[];
   shopProducts: ShopProduct[];
+  chalkboardVideos: ChalkboardVideoItem[];
   instituteConfig: InstituteConfig;
   catalogLoaded: boolean;
 
@@ -264,6 +266,8 @@ interface AppContextValue {
 
   saveShopProduct: (prod: ShopProduct, isNew?: boolean) => Promise<void>;
   deleteShopProduct: (productId: string) => Promise<void>;
+  saveChalkboardVideo: (video: ChalkboardVideoItem, isNew?: boolean) => Promise<void>;
+  deleteChalkboardVideo: (videoId: string) => Promise<void>;
   updateShopOrderStatus: (orderId: string, status: ShopOrder['status']) => Promise<void>;
   updatePaymentStatus: (paymentId: string, status: PaymentRecord['status']) => Promise<void>;
 
@@ -509,6 +513,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [fsTests, setFsTests] = useState<OnlineTestItem[]>([]);
   const [fsEvents, setFsEvents] = useState<FashionEvent[]>([]);
   const [fsShopProducts, setFsShopProducts] = useState<ShopProduct[]>([]);
+  const [fsChalkboardVideos, setFsChalkboardVideos] = useState<ChalkboardVideoItem[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [instituteConfig, setInstituteConfig] = useState<InstituteConfig>(DEFAULT_CONFIG);
 
@@ -889,6 +894,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setFsShopProducts(snap.docs.map((d) => ({ ...(d.data() as ShopProduct), id: d.id })));
         },
         (err) => console.warn('Shop products listener:', err.message)
+      )
+    );
+
+    const chalkboardQ = isAdmin
+      ? collection(db, 'chalkboardVideos')
+      : query(collection(db, 'chalkboardVideos'), where('isPublished', '==', true));
+    unsubs.push(
+      onSnapshot(
+        chalkboardQ,
+        (snap) => {
+          const rows = snap.docs.map((d) => {
+            const raw = d.data();
+            return {
+              id: d.id,
+              title: String(raw.title || 'Chalkboard Tutorial'),
+              category: (raw.category || 'Kurti Drafting') as ChalkboardVideoItem['category'],
+              duration: String(raw.duration || '02:00'),
+              instructor: String(raw.instructor || 'IFDA Pattern Studio'),
+              description: String(raw.description || ''),
+              videoUrl: String(raw.videoUrl || ''),
+              posterUrl: raw.posterUrl ? String(raw.posterUrl) : undefined,
+              stepsSummary: Array.isArray(raw.stepsSummary)
+                ? raw.stepsSummary.map((s) => String(s))
+                : [],
+              isPublished: raw.isPublished !== false,
+              createdAtLabel: String(raw.createdAtLabel || 'Recent'),
+              _ts: raw.createdAt?.toMillis ? raw.createdAt.toMillis() : 0,
+            };
+          });
+          rows.sort((a, b) => b._ts - a._ts);
+          setFsChalkboardVideos(rows.map(({ _ts: _, ...rest }) => rest));
+        },
+        (err) => console.warn('Chalkboard videos listener:', err.message)
       )
     );
 
@@ -1389,6 +1427,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const onlineTests = fsTests;
   const events = fsEvents;
   const shopProducts = fsShopProducts;
+
+  const builtInChalkboardVideos: ChalkboardVideoItem[] = [
+    {
+      id: 'builtin-kurti-drafting-m',
+      title: 'A-Line Kurti Pattern Drafting (Size M — Complete 4-Part Guide)',
+      category: 'Kurti Drafting',
+      duration: '02:32',
+      instructor: 'IFDA Pattern Studio',
+      description:
+        'Step-by-step 9:16 chalkboard drafting for Size M A-Line Kurti: Front Body (42" length, Bust 9.5", Waist 8.5", Hip 10.25", Hem 11.5"), Back Body, 3/4 Sleeve (17"), and Front & Back Neck Facing with cutting margin.',
+      videoUrl: `${import.meta.env.BASE_URL}assets/aistudio/VID-20261216-WA0005_3eb3f573.mp4`,
+      stepsSummary: [
+        '1. Front Body: Fold line 42", Bust 9.5", Waist 8.5", Hip 10.25", Hem 11.5", Neck 3"x6.5", Shoulder 7.25" (slope 1")',
+        '2. Back Body: Neck depth 3", Shoulder 7.25", French curve armhole, Side seam + red dashed cutting margin',
+        '3. Sleeve (3/4): Length 17", Cap height 5.5", Bicep 6.75", Mohri 10.5" (5.25" half), Cut 2',
+        '4. Neck Facing: Trace Front & Back neckline, 2" outer width, fold line + cutting margin',
+      ],
+      isPublished: true,
+      createdAtLabel: 'Official IFDA Chalkboard',
+      isBuiltIn: true,
+    },
+  ];
+  const chalkboardVideos: ChalkboardVideoItem[] = [
+    ...fsChalkboardVideos,
+    ...builtInChalkboardVideos.filter(
+      (b) => !fsChalkboardVideos.some((f) => f.id === b.id)
+    ),
+  ];
 
   const notifications = [...broadcastNotifs, ...personalNotifs].filter(
     (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
@@ -2769,6 +2835,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const saveChalkboardVideo = async (video: ChalkboardVideoItem, isNew = false) => {
+    const id = isNew ? makeSafeDocId('chalk', video.title) : video.id;
+    const ref = doc(db, 'chalkboardVideos', id);
+    const payload = {
+      id,
+      title: video.title.trim().slice(0, 180),
+      category: video.category,
+      duration: (video.duration || '02:00').trim().slice(0, 30),
+      instructor: (video.instructor || 'IFDA Pattern Studio').trim().slice(0, 120),
+      description: (video.description || '').trim().slice(0, 1200),
+      videoUrl: video.videoUrl.trim().slice(0, 800),
+      posterUrl: (video.posterUrl || '').trim().slice(0, 600),
+      stepsSummary: (video.stepsSummary || [])
+        .map((s) => s.trim().slice(0, 220))
+        .filter(Boolean)
+        .slice(0, 20),
+      isPublished: video.isPublished !== false,
+      createdAtLabel:
+        video.createdAtLabel ||
+        new Date().toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists() && !isNew) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      showToast(`Chalkboard video "${video.title}" saved!`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `chalkboardVideos/${id}`);
+    }
+  };
+
+  const deleteChalkboardVideo = async (videoId: string) => {
+    try {
+      await deleteDoc(doc(db, 'chalkboardVideos', videoId));
+      showToast('Chalkboard video deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `chalkboardVideos/${videoId}`);
+    }
+  };
+
   const saveOnlineTest = async (test: OnlineTestItem, isNew = false) => {
     const id = isNew ? makeSafeDocId('test', test.title) : test.id;
     const ref = doc(db, 'onlineTests', id);
@@ -3288,6 +3402,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         onlineTests,
         events,
         shopProducts,
+        chalkboardVideos,
         instituteConfig,
         catalogLoaded,
 
@@ -3358,6 +3473,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteEvent,
         saveShopProduct,
         deleteShopProduct,
+        saveChalkboardVideo,
+        deleteChalkboardVideo,
         updateShopOrderStatus,
         updatePaymentStatus,
         updateAdmissionStatus,

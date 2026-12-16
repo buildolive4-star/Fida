@@ -3,8 +3,7 @@ import { Download, Share, ShieldCheck, Smartphone, WifiOff, X } from 'lucide-rea
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export const IOS_PROFILE_DOWNLOAD_PATH = './IFDA-iOS-App.mobileconfig';
-const SIGNED_APK_URL =
-  'https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk';
+const SIGNED_APK_URL = 'https://ifda.co.in/download/';
 
 export const PWAInstallButton: React.FC<{ variant?: 'drawer' | 'compact' }> = ({
   variant = 'drawer',

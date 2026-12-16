@@ -38,12 +38,21 @@ jobs:
         run: npm run lint
 
       - name: Build production bundle
-        run: npm run build
+        run: |
+          npm run build
+          if [ -d dist/assets/aistudio ]; then
+            find dist/assets/aistudio -type f \
+              ! -name "IMG-20261127-WA0040_79d5f9af.jpg" \
+              ! -name "logo_skill_india.png" \
+              ! -name "logo_nsdc.png" \
+              ! -name "VID-20261216-WA0005_3eb3f573.mp4" \
+              -delete
+          fi
         env:
           GITHUB_ACTIONS: "true"
           VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
 
-      - name: Ensure .nojekyll and preserve custom domain CNAME
+      - name: Ensure .nojekyll and preserve custom domain CNAME & APK
         run: |
           touch dist/.nojekyll
           if git fetch origin gh-pages --depth=1 2>/dev/null; then
@@ -51,6 +60,11 @@ jobs:
               echo "Preserved existing custom domain CNAME: $(cat dist/CNAME)"
             else
               rm -f dist/CNAME
+            fi
+            if git show origin/gh-pages:IFDA-Student-App.apk > dist/IFDA-Student-App.apk 2>/dev/null && [ -s dist/IFDA-Student-App.apk ]; then
+              echo "Preserved existing IFDA-Student-App.apk ($(du -h dist/IFDA-Student-App.apk | awk '{print $1}'))"
+            else
+              rm -f dist/IFDA-Student-App.apk
             fi
           fi
 

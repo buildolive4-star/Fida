@@ -45,6 +45,8 @@ import { ASSETS, HERO_SLIDES } from '../data/mockData';
 import { SIX_MONTH_CURRICULUM, SIX_MONTH_SYLLABUS_PDF_PATH } from '../data/sixMonthCurriculum';
 import { auth, FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
 import {
+  ChalkboardCategory,
+  ChalkboardVideoItem,
   CoAdminPermission,
   CourseItem,
   CourseLesson,
@@ -822,6 +824,7 @@ type AdminSection =
   | 'coadmins'
   | 'courses'
   | 'live'
+  | 'chalkboard'
   | 'materials'
   | 'tests'
   | 'events'
@@ -855,6 +858,7 @@ export const AdminDashboardPage: React.FC = () => {
     onlineTests,
     events,
     shopProducts,
+    chalkboardVideos,
     instituteConfig,
     coAdmins,
     allAdmissions,
@@ -885,6 +889,8 @@ export const AdminDashboardPage: React.FC = () => {
     deleteEvent,
     saveShopProduct,
     deleteShopProduct,
+    saveChalkboardVideo,
+    deleteChalkboardVideo,
     updateShopOrderStatus,
     updatePaymentStatus,
     updateAdmissionStatus,
@@ -1017,6 +1023,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [pDesc, setPDesc] = useState('');
   const [pImage, setPImage] = useState('');
   const [pInStock, setPInStock] = useState(true);
+
+  // Chalkboard 9:16 vertical video form state
+  const [editingChalkId, setEditingChalkId] = useState<string | null>(null);
+  const [chTitle, setChTitle] = useState('');
+  const [chCategory, setChCategory] = useState<ChalkboardCategory>('Kurti Drafting');
+  const [chDuration, setChDuration] = useState('02:30');
+  const [chInstructor, setChInstructor] = useState('IFDA Pattern Studio');
+  const [chDesc, setChDesc] = useState('');
+  const [chVideoUrl, setChVideoUrl] = useState('');
+  const [chPosterUrl, setChPosterUrl] = useState('');
+  const [chStepsText, setChStepsText] = useState('');
 
   // Support reply, Discussion reply & Broadcast
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
@@ -1212,6 +1229,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'coadmins', label: 'Co-Admins', icon: <UserPlus className="w-4 h-4" />, mainOnly: true },
     { id: 'courses', label: 'Courses & Fees', icon: <GraduationCap className="w-4 h-4" /> },
     { id: 'live', label: 'Live & Recorded', icon: <Radio className="w-4 h-4" /> },
+    { id: 'chalkboard', label: 'Chalkboard (9:16)', icon: <Film className="w-4 h-4" /> },
     { id: 'materials', label: 'PDF Materials', icon: <FileText className="w-4 h-4" /> },
     { id: 'tests', label: 'Online Tests', icon: <ClipboardCheck className="w-4 h-4" /> },
     { id: 'events', label: 'Events & Gallery', icon: <Calendar className="w-4 h-4" /> },
@@ -3903,6 +3921,217 @@ export const AdminDashboardPage: React.FC = () => {
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= SECTION: CHALKBOARD 9:16 VERTICAL VIDEOS ================= */}
+          {section === 'chalkboard' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-bold text-[#181818]">
+                    Chalkboard — Vertical 9:16 Drafting Videos
+                  </h1>
+                  <p className="text-xs text-[#666] mt-0.5">
+                    Upload 9:16 vertical chalkboard pattern tutorials (MP4/MOV or YouTube Shorts). Appears live in the Home Chalkboard tab.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('chalkboard')}
+                  className="px-3.5 py-2 rounded-xl bg-[#183B2B] text-[#F5D372] text-xs font-bold hover:opacity-95 transition"
+                >
+                  Preview Student Chalkboard →
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!chTitle.trim() || !chVideoUrl.trim()) {
+                    showToast('Please enter a title and upload or paste a 9:16 video URL.');
+                    return;
+                  }
+                  const item: ChalkboardVideoItem = {
+                    id: editingChalkId || makeSafeDocId('chalk', chTitle),
+                    title: chTitle.trim(),
+                    category: chCategory,
+                    duration: chDuration.trim() || '02:00',
+                    instructor: chInstructor.trim() || 'IFDA Pattern Studio',
+                    description: chDesc.trim(),
+                    videoUrl: chVideoUrl.trim(),
+                    posterUrl: chPosterUrl.trim() || undefined,
+                    stepsSummary: chStepsText
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                    isPublished: true,
+                  };
+                  await saveChalkboardVideo(item, !editingChalkId);
+                  setEditingChalkId(null);
+                  setChTitle('');
+                  setChDuration('02:30');
+                  setChDesc('');
+                  setChVideoUrl('');
+                  setChPosterUrl('');
+                  setChStepsText('');
+                }}
+                className="bg-white rounded-xl p-5 border border-black/[0.08] space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#183B2B] uppercase tracking-wider">
+                    {editingChalkId ? 'Edit Chalkboard Video' : 'Publish New 9:16 Chalkboard Video'}
+                  </p>
+                  {editingChalkId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingChalkId(null);
+                        setChTitle('');
+                        setChDesc('');
+                        setChVideoUrl('');
+                        setChPosterUrl('');
+                        setChStepsText('');
+                      }}
+                      className="text-xs font-semibold text-[#A50050] hover:underline"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={chTitle}
+                    onChange={(e) => setChTitle(e.target.value)}
+                    placeholder="Video Title (e.g., Princess Cut Blouse Drafting — Size 36)"
+                    required
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <select
+                    value={chCategory}
+                    onChange={(e) => setChCategory(e.target.value as ChalkboardCategory)}
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm bg-white"
+                  >
+                    <option value="Kurti Drafting">Kurti Drafting</option>
+                    <option value="Blouse & Choli">Blouse &amp; Choli</option>
+                    <option value="Sleeve & Collar">Sleeve &amp; Collar</option>
+                    <option value="Salwar & Bottom">Salwar &amp; Bottom</option>
+                    <option value="Lehenga & Gown">Lehenga &amp; Gown</option>
+                    <option value="Pattern Basics">Pattern Basics</option>
+                  </select>
+                  <input
+                    value={chDuration}
+                    onChange={(e) => setChDuration(e.target.value)}
+                    placeholder="Duration (e.g., 02:32)"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                  <input
+                    value={chInstructor}
+                    onChange={(e) => setChInstructor(e.target.value)}
+                    placeholder="Faculty / Studio Name"
+                    className="px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                  />
+                </div>
+
+                <DirectVideoUploader
+                  value={chVideoUrl}
+                  onChange={setChVideoUrl}
+                  onPosterReady={(poster) => setChPosterUrl(poster)}
+                  title="Upload 9:16 Vertical Chalkboard Video (MP4 / MOV) or Paste YouTube Shorts URL"
+                  placeholder="Cloudinary MP4 URL or YouTube Shorts link"
+                />
+
+                <textarea
+                  value={chDesc}
+                  onChange={(e) => setChDesc(e.target.value)}
+                  rows={2}
+                  placeholder="Short description / measurements summary..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+
+                <textarea
+                  value={chStepsText}
+                  onChange={(e) => setChStepsText(e.target.value)}
+                  rows={3}
+                  placeholder="Optional Drafting Steps (1 step per line — shown below the 9:16 chalkboard video)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 text-sm"
+                />
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#183B2B] hover:bg-[#10291E] text-[#F5D372] text-xs font-bold shadow-sm transition"
+                >
+                  {editingChalkId ? 'Update Chalkboard Video' : 'Publish 9:16 Chalkboard Video'}
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {chalkboardVideos.map((vid) => (
+                  <div
+                    key={vid.id}
+                    className="bg-white rounded-xl p-3.5 border border-black/[0.08] flex gap-3 items-start"
+                  >
+                    <div className="w-16 aspect-[9/16] rounded-lg bg-[#183B2B] border-2 border-[#8A613B] overflow-hidden shrink-0 flex items-center justify-center relative">
+                      {vid.posterUrl ? (
+                        <img
+                          src={vid.posterUrl}
+                          alt={vid.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Film className="w-5 h-5 text-[#F5D372]" />
+                      )}
+                      <span className="absolute bottom-1 inset-x-1 text-center bg-black/65 text-[#F5D372] text-[8px] font-bold rounded">
+                        9:16
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#183B2B]">
+                        {vid.category} · {vid.duration}
+                      </p>
+                      <p className="text-xs font-bold text-[#181818] line-clamp-2">{vid.title}</p>
+                      <p className="text-[11px] text-[#666] line-clamp-2">{vid.description}</p>
+                      <div className="flex items-center gap-2 pt-1">
+                        {vid.isBuiltIn ? (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                            Built-in Starter Video
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingChalkId(vid.id);
+                                setChTitle(vid.title);
+                                setChCategory(vid.category);
+                                setChDuration(vid.duration);
+                                setChInstructor(vid.instructor);
+                                setChDesc(vid.description);
+                                setChVideoUrl(vid.videoUrl);
+                                setChPosterUrl(vid.posterUrl || '');
+                                setChStepsText((vid.stepsSummary || []).join('\n'));
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="text-[11px] font-semibold text-[#A50050] hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteChalkboardVideo(vid.id)}
+                              className="text-[11px] font-semibold text-red-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}

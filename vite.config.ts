@@ -62,6 +62,9 @@ export default defineConfig(() => {
             /^\/ios/,
             /^\/raw\//,
             /^\/copy-server/,
+            /\.apk$/i,
+            /\.mobileconfig$/i,
+            /\.pdf$/i,
           ],
           runtimeCaching: [
             {

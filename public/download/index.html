@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>
+    if (window.location.protocol === 'http:' && window.location.hostname === 'ifda.co.in') {
+      window.location.replace('https://' + window.location.host + window.location.pathname + window.location.search + window.location.hash);
+    }
+  </script>
   <title>IFDA Student App — Official Android &amp; iPhone Download</title>
   <meta
     name="description"
@@ -1047,11 +1052,13 @@
             <div class="btn-secondary-row">
               <a
                 class="btn-ios"
-                href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+                data-apk-link
+                href="../IFDA-Student-App.apk"
+                download="IFDA-Student-App.apk"
               >
                 <span class="btn-label">
                   <span class="btn-title">Android (Signed APK)</span>
-                  <span class="btn-sub">Direct APK · Screen Guard</span>
+                  <span class="btn-sub">Fast Direct Download · Screen Guard</span>
                 </span>
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3v12" />
@@ -1330,7 +1337,7 @@
                 <span class="step-num">01</span>
                 <div class="step-text">
                   <strong>Download the Official Signed APK</strong>
-                  <span>Tap the Android download button to save <code>IFDA-Student-App.apk</code> directly from IFDA&rsquo;s verified GitHub Release.</span>
+                  <span>Tap the Android download button to save <code>IFDA-Student-App.apk</code> directly from IFDA&rsquo;s fast server (or use the GitHub backup mirror below).</span>
                 </div>
               </li>
               <li>
@@ -1344,7 +1351,7 @@
                 <span class="step-num">03</span>
                 <div class="step-text">
                   <strong>Tap Open &rarr; Install</strong>
-                  <span>If prompted once, enable <em>Allow from this source</em> for Chrome, then tap <strong>Install</strong> to launch IFDA with native <code>FLAG_SECURE</code> screen protection.</span>
+                  <span>If you already have an older IFDA APK installed and see <em>&ldquo;App not installed&rdquo;</em>, uninstall the old IFDA app first, then tap <strong>Install</strong>.</span>
                 </div>
               </li>
             </ol>
@@ -1356,9 +1363,17 @@
               </p>
               <a
                 class="aside-cta"
-                href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+                data-apk-link
+                href="../IFDA-Student-App.apk"
+                download="IFDA-Student-App.apk"
               >
                 Download Android APK
+              </a>
+              <a
+                href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk"
+                style="font-size: 12.5px; color: var(--accent-gold-soft); text-decoration: underline; text-align: center;"
+              >
+                Backup Mirror (GitHub Release APK)
               </a>
             </aside>
           </div>
@@ -1405,7 +1420,8 @@
     <div class="container footer-inner">
       <span>IFDA &mdash; Institute of Fashion Design &amp; Art. Learn &middot; Create &middot; Design &middot; Inspire.</span>
       <div class="footer-links">
-        <a href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk">Android APK</a>
+        <a data-apk-link href="../IFDA-Student-App.apk" download="IFDA-Student-App.apk">Android APK</a>
+        <a href="https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk">GitHub Mirror</a>
         <a href="../IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf" download>6-Month Course PDF</a>
         <a href="../ios/">iPhone Setup</a>
         <a href="../?app=1">Open Web App</a>
@@ -1413,9 +1429,30 @@
     </div>
   </footer>
 
-  <!-- INTERACTIVE TABS SCRIPT -->
+  <!-- INTERACTIVE TABS & AUTO-FALLBACK APK LINK SCRIPT -->
   <script>
     (function () {
+      var fallbackUrl = "https://github.com/buildolive4-star/Fida/releases/latest/download/IFDA-Student-App.apk";
+      var apkLinks = document.querySelectorAll("a[data-apk-link]");
+      if (apkLinks.length && typeof fetch === "function") {
+        fetch("../IFDA-Student-App.apk", { method: "HEAD", cache: "no-store" })
+          .then(function (res) {
+            var ct = (res.headers.get("content-type") || "").toLowerCase();
+            if (!res.ok || ct.indexOf("text/html") !== -1) {
+              apkLinks.forEach(function (a) {
+                a.setAttribute("href", fallbackUrl);
+                a.removeAttribute("download");
+              });
+            }
+          })
+          .catch(function () {
+            apkLinks.forEach(function (a) {
+              a.setAttribute("href", fallbackUrl);
+              a.removeAttribute("download");
+            });
+          });
+      }
+
       var tabBtns = document.querySelectorAll(".tab-btn");
       var panels = document.querySelectorAll(".tab-panel");
       tabBtns.forEach(function (btn) {

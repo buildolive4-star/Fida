@@ -30,6 +30,7 @@ export type ScreenId =
   | 'fashion-portfolio'
   | 'shop'
   | 'sloper'
+  | 'chalkboard'
   | 'settings'
   | 'admin-gate'
   | 'admin-dashboard';
@@ -516,4 +517,27 @@ export interface ShopOrder {
   paymentScreenshotUrl?: string;
   status: 'Pending' | 'Confirmed' | 'Shipped' | 'Delivered' | 'Cancelled';
   orderedAtLabel: string;
+}
+
+export type ChalkboardCategory =
+  | 'Kurti Drafting'
+  | 'Blouse & Choli'
+  | 'Sleeve & Collar'
+  | 'Salwar & Bottom'
+  | 'Lehenga & Gown'
+  | 'Pattern Basics';
+
+export interface ChalkboardVideoItem {
+  id: string;
+  title: string;
+  category: ChalkboardCategory;
+  duration: string;
+  instructor: string;
+  description: string;
+  videoUrl: string;
+  posterUrl?: string;
+  stepsSummary?: string[];
+  isPublished?: boolean;
+  createdAtLabel?: string;
+  isBuiltIn?: boolean;
 }
