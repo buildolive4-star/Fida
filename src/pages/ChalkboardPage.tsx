@@ -18,6 +18,7 @@ import {
 import { SubPageHeader } from '../components/AppChrome';
 import { useApp } from '../context/AppContext';
 import { ChalkboardCategory, ChalkboardVideoItem } from '../types/app';
+import { mapChalkboardCategoryToSloper } from '../utils/sloperEngine';
 
 const CATEGORIES: ('All' | ChalkboardCategory)[] = [
   'All',
@@ -170,7 +171,11 @@ export const ChalkboardPage: React.FC = () => {
         rightAction={
           <button
             type="button"
-            onClick={() => navigate('sloper')}
+            onClick={() =>
+              navigate('sloper', {
+                garment: mapChalkboardCategoryToSloper(activeVideo?.category),
+              })
+            }
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F9E4EF] text-[#A50050] text-[11px] font-bold hover:bg-[#F3D2E4] transition"
           >
             <Scissors className="w-3.5 h-3.5" />
@@ -464,11 +469,15 @@ export const ChalkboardPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => navigate('sloper')}
+              onClick={() =>
+                navigate('sloper', {
+                  garment: mapChalkboardCategoryToSloper(activeVideo.category),
+                })
+              }
               className="w-full py-2.5 px-4 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition"
             >
               <Scissors className="w-4 h-4" />
-              Practice This Pattern in Sloper Studio
+              Practice This {activeVideo.category.replace(' Drafting', '')} Pattern in Sloper Studio
             </button>
           </div>
 
