@@ -31,6 +31,7 @@ import {
   CertificateRecord,
   CoAdminPermission,
   CoAdminRecord,
+  CourseDiscussionPost,
   CourseItem,
   EnrolledCourse,
   EventRegistrationRecord,
@@ -40,9 +41,11 @@ import {
   InstituteConfig,
   LiveClassItem,
   NotificationItem,
+  OfferRegistrationRecord,
   OnlineTestItem,
   PaymentRecord,
   PortfolioWork,
+  PromoOfferConfig,
   RouteState,
   ScreenId,
   ShopOrder,
@@ -197,6 +200,31 @@ interface AppContextValue {
   attendance: AttendanceRecord[];
   portfolio: PortfolioWork[];
   addPortfolioWork: (work: Omit<PortfolioWork, 'id' | 'createdAt'>) => Promise<boolean>;
+  courseDiscussions: CourseDiscussionPost[];
+  addCourseDiscussion: (
+    courseId: string,
+    courseName: string,
+    text: string
+  ) => Promise<boolean>;
+  replyCourseDiscussion: (postId: string, reply: string) => Promise<void>;
+  deleteCourseDiscussion: (postId: string) => Promise<void>;
+  myOfferRegistrations: OfferRegistrationRecord[];
+  allOfferRegistrations: OfferRegistrationRecord[];
+  submitOfferRegistration: (reg: {
+    offerTitle: string;
+    offerType: string;
+    fullName: string;
+    mobile: string;
+    state: string;
+    email?: string;
+    note?: string;
+    feeAmount: number;
+    utrNumber?: string;
+  }) => Promise<OfferRegistrationRecord | null>;
+  updateOfferRegistrationStatus: (
+    regId: string,
+    status: OfferRegistrationRecord['status']
+  ) => Promise<void>;
   settings: AppSettings;
   updateSettings: (partial: Partial<AppSettings>) => void;
 
@@ -222,7 +250,7 @@ interface AppContextValue {
   saveCourse: (course: CourseItem, isNew?: boolean) => Promise<void>;
   deleteCourse: (courseId: string) => Promise<void>;
 
-  saveLiveClass: (cls: LiveClassItem, isNew?: boolean) => Promise<void>;
+  saveLiveClass: (cls: LiveClassItem, isNew?: boolean) => Promise<LiveClassItem | null>;
   deleteLiveClass: (classId: string) => Promise<void>;
 
   saveStudyMaterial: (mat: StudyMaterialItem, isNew?: boolean) => Promise<void>;
@@ -285,6 +313,7 @@ export function getActiveTabForScreen(screen: ScreenId): BottomTabId {
     case 'exam-result':
     case 'notifications':
     case 'shop':
+    case 'sloper':
       return 'home';
     case 'my-courses':
     case 'course-learning':
@@ -499,6 +528,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [myShopOrders, setMyShopOrders] = useState<ShopOrder[]>([]);
   const [attendance] = useState<AttendanceRecord[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioWork[]>([]);
+  const [courseDiscussions, setCourseDiscussions] = useState<CourseDiscussionPost[]>([]);
+  const [myOfferRegistrations, setMyOfferRegistrations] = useState<OfferRegistrationRecord[]>([]);
 
   // Admin datasets
   const [coAdmins, setCoAdmins] = useState<CoAdminRecord[]>([]);
@@ -509,6 +540,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allStudents, setAllStudents] = useState<StudentProfile[]>([]);
   const [allCertificates, setAllCertificates] = useState<CertificateRecord[]>([]);
   const [allEventRegistrations, setAllEventRegistrations] = useState<EventRegistrationRecord[]>([]);
+  const [allOfferRegistrations, setAllOfferRegistrations] = useState<OfferRegistrationRecord[]>([]);
 
   // Local device preferences (clean defaults)
   const [remindedClassIds, setRemindedClassIds] = useState<string[]>(() =>
@@ -896,6 +928,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 String(raw.paymentDisplayName || '').trim() || DEFAULT_IFDA_PAYMENT_DISPLAY_NAME,
               paymentOnlineEnabled: raw.paymentOnlineEnabled !== false,
               heroSlides: Array.isArray(raw.heroSlides) ? (raw.heroSlides as HeroSlide[]) : [],
+              promoOffer:
+                raw.promoOffer && typeof raw.promoOffer === 'object'
+                  ? (raw.promoOffer as PromoOfferConfig)
+                  : undefined,
               isPublic: Boolean(raw.isPublic ?? true),
             });
           }
@@ -1092,6 +1128,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'courseDiscussions'),
+        (snap) => {
+          const rows = snap.docs.map((d) => {
+            const raw = d.data();
+            return {
+              id: d.id,
+              courseId: String(raw.courseId || ''),
+              courseName: String(raw.courseName || ''),
+              userId: String(raw.userId || ''),
+              studentName: String(raw.studentName || 'Student'),
+              text: String(raw.text || ''),
+              reply: raw.reply ? String(raw.reply) : undefined,
+              repliedBy: raw.repliedBy ? String(raw.repliedBy) : undefined,
+              createdAtLabel: String(raw.createdAtLabel || 'Recent'),
+              _ts: raw.createdAt?.toMillis ? raw.createdAt.toMillis() : 0,
+            };
+          });
+          rows.sort((a, b) => b._ts - a._ts);
+          setCourseDiscussions(rows.map(({ _ts: _, ...rest }) => rest));
+        },
+        (err) => console.warn('Course discussions listener:', err.message)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'offerRegistrations'), where('userId', '==', uid)),
+        (snap) => {
+          setMyOfferRegistrations(
+            snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                ...(raw as OfferRegistrationRecord),
+                id: d.id,
+                createdAtLabel: String(raw.createdAtLabel || 'Recent'),
+              };
+            })
+          );
+        },
+        (err) => console.warn('My offer registrations listener:', err.message)
+      )
+    );
+
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser]);
 
@@ -1153,6 +1234,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAllStudents([]);
       setAllCertificates([]);
       setAllEventRegistrations([]);
+      setAllOfferRegistrations([]);
       return;
     }
 
@@ -1274,6 +1356,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         },
         (err) => console.warn('Admin shop orders listener:', err.message)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'offerRegistrations'),
+        (snap) => {
+          const rows = snap.docs.map((d) => {
+            const raw = d.data();
+            return {
+              ...(raw as OfferRegistrationRecord),
+              id: d.id,
+              createdAtLabel: String(raw.createdAtLabel || 'Recent'),
+              _ts: raw.createdAt?.toMillis ? raw.createdAt.toMillis() : 0,
+            };
+          });
+          rows.sort((a, b) => b._ts - a._ts);
+          setAllOfferRegistrations(rows.map(({ _ts: _, ...rest }) => rest));
+        },
+        (err) => console.warn('Admin offer registrations listener:', err.message)
       )
     );
 
@@ -2570,9 +2672,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const saveLiveClass = async (cls: LiveClassItem, isNew = false) => {
+  const saveLiveClass = async (
+    cls: LiveClassItem,
+    isNew = false
+  ): Promise<LiveClassItem | null> => {
     const id = isNew ? makeSafeDocId('live', cls.title) : cls.id;
     const ref = doc(db, 'liveClasses', id);
+    const webrtcRoomId = (cls.webrtcRoomId || `room-${id}`).slice(0, 128);
     const payload = {
       id,
       title: cls.title.slice(0, 180),
@@ -2589,7 +2695,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       deliveryMode: cls.deliveryMode || 'webrtc',
       zoomLink: (cls.zoomLink || '').slice(0, 600),
       recordingUrl: (cls.recordingUrl || '').slice(0, 600),
-      webrtcRoomId: (cls.webrtcRoomId || `room-${id}`).slice(0, 128),
+      webrtcRoomId,
       isPaid: Boolean(cls.isPaid),
       price: Math.max(0, Number(cls.price) || 0),
       isPublished: cls.isPublished !== false,
@@ -2603,8 +2709,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
       }
       showToast(`Live Class "${cls.title}" saved.`);
+      return { ...cls, id, webrtcRoomId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `liveClasses/${id}`);
+      return null;
     }
   };
 
@@ -2949,12 +3057,184 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ).slice(0, 120),
         paymentOnlineEnabled: merged.paymentOnlineEnabled !== false,
         heroSlides: cleanSlides,
+        ...(merged.promoOffer
+          ? {
+              promoOffer: {
+                enabled: Boolean(merged.promoOffer.enabled),
+                offerType: merged.promoOffer.offerType || 'Competition',
+                badge: String(merged.promoOffer.badge || '').slice(0, 80),
+                title: String(merged.promoOffer.title || '').slice(0, 180),
+                subtitle: String(merged.promoOffer.subtitle || '').slice(0, 300),
+                bannerImage: String(merged.promoOffer.bannerImage || '').slice(0, 600),
+                feeAmount: Math.max(0, Number(merged.promoOffer.feeAmount) || 0),
+                ctaLabel: String(merged.promoOffer.ctaLabel || 'Register Now').slice(0, 60),
+                registrationCloseIso: String(merged.promoOffer.registrationCloseIso || '').slice(
+                  0,
+                  40
+                ),
+                registrationCloseLabel: String(
+                  merged.promoOffer.registrationCloseLabel || ''
+                ).slice(0, 100),
+                timeline: Array.isArray(merged.promoOffer.timeline)
+                  ? merged.promoOffer.timeline.slice(0, 6).map((step) => ({
+                      label: String(step.label || '').slice(0, 80),
+                      date: String(step.date || '').slice(0, 80),
+                      detail: String(step.detail || '').slice(0, 220),
+                    }))
+                  : [],
+                prizesHeadline: String(merged.promoOffer.prizesHeadline || '').slice(0, 160),
+                prizesSummary: String(merged.promoOffer.prizesSummary || '').slice(0, 600),
+                aboutText: String(merged.promoOffer.aboutText || '').slice(0, 1500),
+                rulesText: String(merged.promoOffer.rulesText || '').slice(0, 1500),
+              },
+            }
+          : {}),
         isPublic: true,
         updatedAt: serverTimestamp(),
       });
       showToast('Institute settings saved live to Firebase!');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'instituteConfig/settings');
+    }
+  };
+
+  const addCourseDiscussion = async (
+    courseId: string,
+    courseName: string,
+    text: string
+  ): Promise<boolean> => {
+    const uid = auth.currentUser?.uid;
+    const cleanText = text.trim();
+    if (!uid || !cleanText) {
+      showToast('Please sign in and type a question first.');
+      return false;
+    }
+    const id = makeSafeDocId('disc', courseId);
+    const createdAtLabel = new Date().toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    try {
+      await setDoc(doc(db, 'courseDiscussions', id), {
+        id,
+        courseId: courseId.slice(0, 128),
+        courseName: courseName.slice(0, 180),
+        userId: uid,
+        studentName: (profile.name || auth.currentUser?.displayName || 'IFDA Student').slice(
+          0,
+          120
+        ),
+        text: cleanText.slice(0, 2000),
+        reply: '',
+        repliedBy: '',
+        createdAtLabel,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Question sent to IFDA Faculty! You will see their reply here.');
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `courseDiscussions/${id}`);
+      return false;
+    }
+  };
+
+  const replyCourseDiscussion = async (postId: string, reply: string) => {
+    const cleanReply = reply.trim();
+    if (!postId || !cleanReply) return;
+    try {
+      await updateDoc(doc(db, 'courseDiscussions', postId), {
+        reply: cleanReply.slice(0, 2000),
+        repliedBy: (adminSession?.name || instituteConfig.directorName || 'IFDA Faculty').slice(
+          0,
+          120
+        ),
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Faculty reply posted live to student classroom!');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `courseDiscussions/${postId}`);
+    }
+  };
+
+  const deleteCourseDiscussion = async (postId: string) => {
+    if (!postId) return;
+    try {
+      await deleteDoc(doc(db, 'courseDiscussions', postId));
+      showToast('Discussion post deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `courseDiscussions/${postId}`);
+    }
+  };
+
+  const submitOfferRegistration = async (reg: {
+    offerTitle: string;
+    offerType: string;
+    fullName: string;
+    mobile: string;
+    state: string;
+    email?: string;
+    note?: string;
+    feeAmount: number;
+    utrNumber?: string;
+  }): Promise<OfferRegistrationRecord | null> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      showToast('Please sign in first to submit registration.');
+      return null;
+    }
+    const id = makeSafeDocId('offer');
+    const createdAtLabel = new Date().toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const record: OfferRegistrationRecord = {
+      id,
+      userId: uid,
+      offerTitle: reg.offerTitle.slice(0, 200),
+      offerType: reg.offerType.slice(0, 60),
+      fullName: reg.fullName.trim().slice(0, 120),
+      mobile: reg.mobile.trim().slice(0, 30),
+      state: reg.state.trim().slice(0, 80),
+      email: (reg.email || profile.email || '').trim().slice(0, 160),
+      note: (reg.note || '').trim().slice(0, 500),
+      feeAmount: Math.max(0, Number(reg.feeAmount) || 0),
+      utrNumber: (reg.utrNumber || '').trim().slice(0, 100),
+      status: 'Submitted',
+      createdAtLabel,
+    };
+    try {
+      await setDoc(doc(db, 'offerRegistrations', id), {
+        ...record,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Registration submitted! IFDA team has received your entry.');
+      return record;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `offerRegistrations/${id}`);
+      return null;
+    }
+  };
+
+  const updateOfferRegistrationStatus = async (
+    regId: string,
+    status: OfferRegistrationRecord['status']
+  ) => {
+    if (!regId) return;
+    try {
+      await updateDoc(doc(db, 'offerRegistrations', regId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+      showToast(`Offer registration marked as ${status}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `offerRegistrations/${regId}`);
     }
   };
 
@@ -3042,6 +3322,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         attendance,
         portfolio,
         addPortfolioWork,
+        courseDiscussions,
+        addCourseDiscussion,
+        replyCourseDiscussion,
+        deleteCourseDiscussion,
+        myOfferRegistrations,
+        allOfferRegistrations,
+        submitOfferRegistration,
+        updateOfferRegistrationStatus,
         settings,
         updateSettings,
 

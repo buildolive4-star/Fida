@@ -83,6 +83,7 @@
         "paymentDisplayName": { "type": "string", "maxLength": 120 },
         "paymentOnlineEnabled": { "type": "boolean" },
         "heroSlides": { "type": "array" },
+        "promoOffer": { "type": "object" },
         "isPublic": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -522,6 +523,48 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "studentName", "productId", "productName", "quantity", "totalAmount", "shippingAddress", "phone", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "CourseDiscussion": {
+      "title": "CourseDiscussion",
+      "description": "Student question posted inside a course classroom and faculty/admin reply.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseName": { "type": "string", "maxLength": 180 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 2000 },
+        "reply": { "type": "string", "maxLength": 2000 },
+        "repliedBy": { "type": "string", "maxLength": 120 },
+        "createdAtLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "courseName", "userId", "studentName", "text", "createdAt", "updatedAt"]
+    },
+    "OfferRegistration": {
+      "title": "OfferRegistration",
+      "description": "Student registration submitted via the Homepage Offer / Entrance Test / Competition Popup.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "offerTitle": { "type": "string", "maxLength": 200 },
+        "offerType": { "type": "string", "maxLength": 60 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "state": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 500 },
+        "feeAmount": { "type": "number" },
+        "utrNumber": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Submitted", "Confirmed", "Contacted"] },
+        "createdAtLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "offerTitle", "offerType", "fullName", "mobile", "state", "feeAmount", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -624,6 +667,14 @@
     "/shopOrders/{orderId}": {
       "schema": { "$ref": "#/entities/ShopOrder" },
       "description": "Student IFDA Shop orders isolated per user and manageable by admins."
+    },
+    "/courseDiscussions/{postId}": {
+      "schema": { "$ref": "#/entities/CourseDiscussion" },
+      "description": "Student course discussion questions and live faculty/admin replies."
+    },
+    "/offerRegistrations/{regId}": {
+      "schema": { "$ref": "#/entities/OfferRegistration" },
+      "description": "Homepage competition, entrance test, and offer popup registrations."
     }
   }
 }

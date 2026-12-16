@@ -29,6 +29,7 @@ export type ScreenId =
   | 'attendance'
   | 'fashion-portfolio'
   | 'shop'
+  | 'sloper'
   | 'settings'
   | 'admin-gate'
   | 'admin-dashboard';
@@ -72,6 +73,7 @@ export interface HeroSlide {
 
 export interface CourseLesson {
   id: string;
+  dayNumber?: number;
   title: string;
   duration: string;
   description: string;
@@ -79,6 +81,18 @@ export interface CourseLesson {
   notesFilename: string;
   videoUrl?: string;
   notesUrl?: string;
+}
+
+export interface CourseDiscussionPost {
+  id: string;
+  courseId: string;
+  courseName: string;
+  userId: string;
+  studentName: string;
+  text: string;
+  reply?: string;
+  repliedBy?: string;
+  createdAtLabel: string;
 }
 
 export interface CourseModule {
@@ -377,6 +391,47 @@ export interface AdminSessionInfo {
 
 export type PaymentGatewayProvider = 'razorpay' | 'upi-only';
 
+export interface PromoOfferTimelineStep {
+  label: string;
+  date: string;
+  detail: string;
+}
+
+export interface PromoOfferConfig {
+  enabled: boolean;
+  offerType: 'Competition' | 'Entrance Test' | 'Special Offer';
+  badge: string;
+  title: string;
+  subtitle: string;
+  bannerImage: string;
+  feeAmount: number;
+  ctaLabel: string;
+  registrationCloseIso: string;
+  registrationCloseLabel: string;
+  timeline: PromoOfferTimelineStep[];
+  prizesHeadline: string;
+  prizesSummary: string;
+  aboutText: string;
+  rulesText: string;
+  targetScreen?: ScreenId;
+}
+
+export interface OfferRegistrationRecord {
+  id: string;
+  userId: string;
+  offerTitle: string;
+  offerType: string;
+  fullName: string;
+  mobile: string;
+  state: string;
+  email?: string;
+  note?: string;
+  feeAmount: number;
+  utrNumber?: string;
+  status: 'Submitted' | 'Confirmed' | 'Contacted';
+  createdAtLabel: string;
+}
+
 export interface InstituteConfig {
   id: string;
   cloudinaryCloudName: string;
@@ -395,6 +450,7 @@ export interface InstituteConfig {
   paymentDisplayName?: string;
   paymentOnlineEnabled?: boolean;
   heroSlides: HeroSlide[];
+  promoOffer?: PromoOfferConfig;
   isPublic: boolean;
 }
 

@@ -54,8 +54,10 @@ import {
   HeroSlide,
   LiveClassItem,
   NotificationItem,
+  OfferRegistrationRecord,
   OnlineTestItem,
   PaymentGatewayProvider,
+  PromoOfferConfig,
   ScreenId,
   ShopOrder,
   ShopProduct,
@@ -862,6 +864,11 @@ export const AdminDashboardPage: React.FC = () => {
     allStudents,
     allCertificates,
     allEventRegistrations,
+    courseDiscussions,
+    replyCourseDiscussion,
+    deleteCourseDiscussion,
+    allOfferRegistrations,
+    updateOfferRegistrationStatus,
     createCoAdmin,
     toggleCoAdminActive,
     resetCoAdminPassword,
@@ -891,6 +898,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [section, setSection] = useState<AdminSection>('overview');
   const [broadcastingClass, setBroadcastingClass] = useState<LiveClassItem | null>(null);
+  const [startingCourseLiveId, setStartingCourseLiveId] = useState<string | null>(null);
 
   // Co-Admin form state
   const [newCoName, setNewCoName] = useState('');
@@ -930,10 +938,12 @@ export const AdminDashboardPage: React.FC = () => {
   const [cSyllabusPdfUrl, setCSyllabusPdfUrl] = useState('');
   const [cSyllabusPdfTitle, setCSyllabusPdfTitle] = useState('');
   const [cModulesDraft, setCModulesDraft] = useState<CourseModule[] | null>(null);
+  const [cDayLessonsDraft, setCDayLessonsDraft] = useState<CourseLesson[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
   const [resettingStudentUid, setResettingStudentUid] = useState<string | null>(null);
   // Lesson editor inside Course form
   const [lessonCourseId, setLessonCourseId] = useState<string | null>(null);
+  const [lDayNum, setLDayNum] = useState('1');
   const [lTitle, setLTitle] = useState('');
   const [lDuration, setLDuration] = useState('30 min');
   const [lDesc, setLDesc] = useState('');
@@ -1008,11 +1018,55 @@ export const AdminDashboardPage: React.FC = () => {
   const [pImage, setPImage] = useState('');
   const [pInStock, setPInStock] = useState(true);
 
-  // Support reply & Broadcast
+  // Support reply, Discussion reply & Broadcast
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
+  const [discReplyMap, setDiscReplyMap] = useState<Record<string, string>>({});
   const [bCategory, setBCategory] = useState<NotificationItem['category']>('Courses');
   const [bTitle, setBTitle] = useState('');
   const [bDesc, setBDesc] = useState('');
+
+  // Homepage Offer / Entrance Test / Competition Popup Draft
+  const DEFAULT_PROMO_OFFER: PromoOfferConfig = {
+    enabled: false,
+    offerType: 'Competition',
+    badge: 'IFDA National Showcase',
+    title: 'IFDA Fashion Designing Competition & Scholarship Test',
+    subtitle:
+      'Showcase your fashion creativity, win exciting sewing machines, cash prizes & up to 100% IFDA course scholarship!',
+    bannerImage: ASSETS.EVENT_RUNWAY,
+    feeAmount: 49,
+    ctaLabel: 'Register Now',
+    registrationCloseIso: '2026-12-31T23:59',
+    registrationCloseLabel: '31 Dec 2026',
+    timeline: [
+      {
+        label: 'Registration Open',
+        date: 'Open Now',
+        detail: 'Fill the quick registration form inside the IFDA app.',
+      },
+      {
+        label: 'Design / Test Round',
+        date: 'Announced on WhatsApp',
+        detail: 'Submit your garment creation or complete the online entrance quiz.',
+      },
+      {
+        label: 'Results & Grand Prizes',
+        date: 'Final Showcase Day',
+        detail: 'Top winners receive certificates, gifts, and IFDA scholarships.',
+      },
+    ],
+    prizesHeadline: 'Exciting Prizes & Scholarships Worth ₹50,000+',
+    prizesSummary:
+      '1st Prize: Sewing Machine + 100% Scholarship · 2nd Prize: Fashion Design Kit + 50% Scholarship · All Participants: Verified IFDA Certificate.',
+    aboutText:
+      'Open to all fashion enthusiasts, beginners, and boutique learners across India. Participate from home with full faculty guidance from IFDA.',
+    rulesText:
+      '1. One entry per student mobile number. 2. Original work or honest online test attempt required. 3. IFDA jury decision will be final.',
+  };
+
+  const [promoDraft, setPromoDraft] = useState<PromoOfferConfig>(
+    instituteConfig.promoOffer || DEFAULT_PROMO_OFFER
+  );
 
   // Institute, Support, UPI, Cloudinary & Header Slideshow config
   const [cloudName, setCloudName] = useState(
@@ -1120,6 +1174,9 @@ export const AdminDashboardPage: React.FC = () => {
     if (instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0) {
       setSlidesDraft(instituteConfig.heroSlides);
     }
+    if (instituteConfig.promoOffer) {
+      setPromoDraft(instituteConfig.promoOffer);
+    }
   }, [instituteConfig]);
 
   if (adminRole === 'none') {
@@ -1198,6 +1255,14 @@ export const AdminDashboardPage: React.FC = () => {
       setCFeatured(Boolean(course.featuredOnHome));
       setCSyllabusPdfUrl(course.syllabusPdfUrl || '');
       setCSyllabusPdfTitle(course.syllabusPdfTitle || '');
+      const existingLessons = (course.modules || []).flatMap((m) => m.lessons || []);
+      setCDayLessonsDraft(
+        existingLessons.map((les, idx) => ({
+          ...les,
+          dayNumber: les.dayNumber || idx + 1,
+        }))
+      );
+      setCModulesDraft(course.modules && course.modules.length > 1 ? course.modules : null);
     } else {
       setEditingCourse(null);
       setCCode('');
@@ -1218,8 +1283,29 @@ export const AdminDashboardPage: React.FC = () => {
       setCSyllabusPdfUrl('');
       setCSyllabusPdfTitle('');
       setCModulesDraft(null);
+      setCDayLessonsDraft([]);
     }
     setCourseFormOpen(true);
+  };
+
+  const addDraftDayLesson = () => {
+    setCDayLessonsDraft((prev) => {
+      const nextDay = prev.length + 1;
+      return [
+        ...prev,
+        {
+          id: makeSafeDocId('day', String(nextDay)),
+          dayNumber: nextDay,
+          title: `Day ${nextDay} Class`,
+          duration: '35 min',
+          description: '',
+          videoTopics: ['Step-by-Step Studio Demo'],
+          notesFilename: `Day_${nextDay}_Notes.pdf`,
+          videoUrl: '',
+          notesUrl: '',
+        },
+      ];
+    });
   };
 
   const loadSixMonthCourseTemplate = () => {
@@ -1242,24 +1328,29 @@ export const AdminDashboardPage: React.FC = () => {
     setCFeatured(true);
     setCSyllabusPdfUrl(SIX_MONTH_SYLLABUS_PDF_PATH);
     setCSyllabusPdfTitle('6-Month Fashion Design Course Syllabus (Official PDF)');
-    setCModulesDraft(
-      SIX_MONTH_CURRICULUM.map((m, idx) => ({
-        id: m.id,
-        number: idx + 1,
-        title: `${m.tag}: ${m.title}`,
-        lessons: m.topics.map((topic, tIdx) => ({
+    let dayCounter = 0;
+    const templateModules: CourseModule[] = SIX_MONTH_CURRICULUM.map((m, idx) => ({
+      id: m.id,
+      number: idx + 1,
+      title: `${m.tag}: ${m.title}`,
+      lessons: m.topics.map((topic, tIdx) => {
+        dayCounter += 1;
+        return {
           id: `${m.id}-l${tIdx + 1}`,
+          dayNumber: dayCounter,
           title: topic,
           duration: '45 min',
           description: m.summary,
           videoTopics: [m.title, topic],
           notesFilename: 'IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf',
           notesUrl: SIX_MONTH_SYLLABUS_PDF_PATH,
-        })),
-      }))
-    );
+        };
+      }),
+    }));
+    setCModulesDraft(templateModules);
+    setCDayLessonsDraft(templateModules.flatMap((m) => m.lessons));
     setCourseFormOpen(true);
-    showToast('Loaded official 6-Month Fashion Design syllabus (7 modules, 28 lessons)!');
+    showToast('Loaded official 6-Month Fashion Design syllabus (7 modules, 28 day classes)!');
   };
 
   const handleSaveCourse = async (e: React.FormEvent) => {
@@ -1274,6 +1365,35 @@ export const AdminDashboardPage: React.FC = () => {
       experience: cFacultyExp.trim() || 'IFDA Faculty Member',
       photo: cFacultyPhoto.trim() || editingCourse?.faculty?.photo || ASSETS.FACULTY_PRIYA,
     };
+
+    const cleanedDayLessons: CourseLesson[] = cDayLessonsDraft
+      .filter((l) => l.title.trim())
+      .map((l, idx) => ({
+        id: l.id || makeSafeDocId('day', `${idx + 1}`),
+        dayNumber: Number(l.dayNumber) > 0 ? Number(l.dayNumber) : idx + 1,
+        title: l.title.trim(),
+        duration: (l.duration || '35 min').trim(),
+        description: (l.description || 'Step-by-step recorded class lecture.').trim(),
+        videoTopics:
+          Array.isArray(l.videoTopics) && l.videoTopics.length > 0
+            ? l.videoTopics
+            : ['Step-by-Step Studio Demo'],
+        notesFilename: l.notesFilename || `Day_${idx + 1}_Notes.pdf`,
+        ...(l.videoUrl?.trim() ? { videoUrl: l.videoUrl.trim() } : {}),
+        ...(l.notesUrl?.trim() ? { notesUrl: l.notesUrl.trim() } : {}),
+      }));
+
+    const resolvedModules: CourseModule[] =
+      cModulesDraft && cModulesDraft.length > 1 && cleanedDayLessons.length === cModulesDraft.flatMap((m) => m.lessons).length
+        ? cModulesDraft
+        : [
+            {
+              id: 'mod-1',
+              number: 1,
+              title: 'Day-by-Day Video Classes',
+              lessons: cleanedDayLessons,
+            },
+          ];
 
     const item: CourseItem = editingCourse
       ? {
@@ -1293,6 +1413,7 @@ export const AdminDashboardPage: React.FC = () => {
           faculty: facultyObj,
           syllabusPdfUrl: cSyllabusPdfUrl.trim(),
           syllabusPdfTitle: cSyllabusPdfTitle.trim(),
+          modules: resolvedModules,
         }
       : {
           id: makeSafeDocId('course', cCode || cName),
@@ -1313,24 +1434,14 @@ export const AdminDashboardPage: React.FC = () => {
           featuredOnHome: cFeatured,
           description: cDesc.trim() || 'Comprehensive IFDA fashion training program.',
           highlights: [
+            'Day-by-Day HD recorded video classes inside Classroom',
             'Live WebRTC & Zoom mentorship sessions',
-            'Cloudinary HD recorded video lectures & PDF handbooks',
             'Verified QR-code IFDA digital certificate',
           ],
           faculty: facultyObj,
           syllabusPdfUrl: cSyllabusPdfUrl.trim(),
           syllabusPdfTitle: cSyllabusPdfTitle.trim(),
-          modules:
-            cModulesDraft && cModulesDraft.length > 0
-              ? cModulesDraft
-              : [
-                  {
-                    id: 'mod-1',
-                    number: 1,
-                    title: 'Core Studio Lectures',
-                    lessons: [],
-                  },
-                ],
+          modules: resolvedModules,
           isPublished: true,
         };
 
@@ -1338,6 +1449,7 @@ export const AdminDashboardPage: React.FC = () => {
     setCourseFormOpen(false);
     setEditingCourse(null);
     setCModulesDraft(null);
+    setCDayLessonsDraft([]);
     setCSyllabusPdfUrl('');
     setCSyllabusPdfTitle('');
   };
@@ -1346,28 +1458,88 @@ export const AdminDashboardPage: React.FC = () => {
     e.preventDefault();
     const target = courses.find((c) => c.id === lessonCourseId);
     if (!target || !lTitle.trim()) return;
+    const existingCount = (target.modules || []).reduce((acc, m) => acc + m.lessons.length, 0);
+    const parsedDay = Math.max(1, Number(lDayNum) || existingCount + 1);
     const newLesson: CourseLesson = {
-      id: makeSafeDocId('les', lTitle),
+      id: makeSafeDocId('day', `${parsedDay}-${lTitle}`),
+      dayNumber: parsedDay,
       title: lTitle.trim(),
       duration: lDuration.trim() || '30 min',
-      description: lDesc.trim() || 'Recorded fashion lecture & practical demonstration.',
+      description: lDesc.trim() || 'Day-by-day recorded fashion lecture & practical demonstration.',
       videoTopics: ['Live Demonstration', 'Atelier Notes'],
-      notesFilename: `${lTitle.trim().replace(/\s+/g, '_')}.pdf`,
-      videoUrl: lVideoUrl.trim() || undefined,
-      notesUrl: lNotesUrl.trim() || undefined,
+      notesFilename: `Day_${parsedDay}_${lTitle.trim().replace(/\s+/g, '_')}.pdf`,
+      ...(lVideoUrl.trim() ? { videoUrl: lVideoUrl.trim() } : {}),
+      ...(lNotesUrl.trim() ? { notesUrl: lNotesUrl.trim() } : {}),
     };
     const nextModules =
       target.modules && target.modules.length > 0
         ? target.modules.map((m, idx) =>
             idx === 0 ? { ...m, lessons: [...m.lessons, newLesson] } : m
           )
-        : [{ id: 'mod-1', number: 1, title: 'Module 1: Recorded Lectures', lessons: [newLesson] }];
+        : [{ id: 'mod-1', number: 1, title: 'Day-by-Day Video Classes', lessons: [newLesson] }];
 
     await saveCourse({ ...target, modules: nextModules }, false);
+    setLDayNum(String(existingCount + 2));
     setLTitle('');
     setLDesc('');
     setLVideoUrl('');
     setLNotesUrl('');
+  };
+
+  const handleDeleteLessonFromCourse = async (course: CourseItem, lessonId: string) => {
+    const nextModules = course.modules.map((m) => ({
+      ...m,
+      lessons: m.lessons.filter((l) => l.id !== lessonId),
+    }));
+    await saveCourse({ ...course, modules: nextModules }, false);
+  };
+
+  const handleGoLiveForCourse = async (course: CourseItem) => {
+    if (startingCourseLiveId) return;
+    setStartingCourseLiveId(course.id);
+    try {
+      const existing = liveClasses.find(
+        (lc) =>
+          lc.deliveryMode === 'webrtc' &&
+          ((lc.courseName || '').toLowerCase() === course.name.toLowerCase() ||
+            (lc.webrtcRoomId || '') === `room-${course.id}`)
+      );
+      const livePayload: LiveClassItem = existing
+        ? {
+            ...existing,
+            status: 'live',
+            date: 'Today',
+            time: 'LIVE NOW',
+            deliveryMode: 'webrtc',
+            isPublished: true,
+          }
+        : {
+            id: makeSafeDocId('live', course.shortCode || course.name),
+            title: `${course.name} — Live Class`,
+            courseName: course.name,
+            faculty: course.faculty?.name || adminSession?.name || 'IFDA Faculty',
+            facultyPhoto: course.faculty?.photo || ASSETS.FACULTY_PRIYA,
+            date: 'Today',
+            time: 'LIVE NOW',
+            duration: '60 min',
+            status: 'live',
+            attendees: 0,
+            thumbnail: course.image || ASSETS.HERO_2,
+            topicSummary: `Live interactive studio class for ${course.name} enrolled students.`,
+            deliveryMode: 'webrtc',
+            webrtcRoomId: `room-${course.id}`.slice(0, 128),
+            isPaid: false,
+            price: 0,
+            isPublished: true,
+          };
+
+      const saved = await saveLiveClass(livePayload, !existing);
+      if (saved) {
+        setBroadcastingClass(saved);
+      }
+    } finally {
+      setStartingCourseLiveId(null);
+    }
   };
 
   const resetLiveClassForm = () => {
@@ -2071,6 +2243,352 @@ export const AdminDashboardPage: React.FC = () => {
               >
                 Save Home Banners Live
               </button>
+
+              {/* ================= HOMEPAGE OFFER / ENTRANCE TEST / COMPETITION POPUP MANAGER ================= */}
+              <div className="pt-4 border-t border-black/10 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-[#181818]">
+                      Homepage Offer / Entrance Test / Competition Popup
+                    </h2>
+                    <p className="text-xs text-[#666] mt-0.5">
+                      Show a popup form on the Student Home screen for National Competitions,
+                      Scholarship Entrance Tests, or Limited-Time Offers with live countdown timer
+                      and registration tracking.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromoDraft({ ...DEFAULT_PROMO_OFFER, enabled: true });
+                      showToast('Loaded Competition & Entrance Test template. Tap Save Popup Live!');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#181818] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#D4A017]" />
+                    Load Competition Template
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-xl p-5 border border-[#A50050]/25 space-y-4 shadow-xs">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FFF6FA] border border-[#A50050]/20 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-[#181818]">
+                        Enable Homepage Popup ({promoDraft.enabled ? 'LIVE ON HOME' : 'HIDDEN'})
+                      </p>
+                      <p className="text-[11px] text-[#666]">
+                        Turn ON to display this popup &amp; offer strip on the Student Home screen.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(promoDraft.enabled)}
+                      onChange={(e) =>
+                        setPromoDraft((prev) => ({ ...prev, enabled: e.target.checked }))
+                      }
+                      className="w-5 h-5 accent-[#A50050]"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Popup Type
+                      </label>
+                      <select
+                        value={promoDraft.offerType}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({
+                            ...prev,
+                            offerType: e.target.value as PromoOfferConfig['offerType'],
+                          }))
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs bg-white"
+                      >
+                        <option value="Competition">Fashion Competition</option>
+                        <option value="Entrance Test">Entrance / Scholarship Test</option>
+                        <option value="Special Offer">Special Admission Offer</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Top Tag / Badge
+                      </label>
+                      <input
+                        value={promoDraft.badge}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, badge: e.target.value }))
+                        }
+                        placeholder="e.g. National Level Competition"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Registration Fee (₹ — 0 for Free)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={promoDraft.feeAmount}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({
+                            ...prev,
+                            feeAmount: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Popup Headline *
+                      </label>
+                      <input
+                        value={promoDraft.title}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, title: e.target.value }))
+                        }
+                        placeholder="e.g. National Fashion Designing Competition 2026"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Button Label
+                      </label>
+                      <input
+                        value={promoDraft.ctaLabel}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, ctaLabel: e.target.value }))
+                        }
+                        placeholder="e.g. Register Now"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                      Short Sub-Headline
+                    </label>
+                    <input
+                      value={promoDraft.subtitle}
+                      onChange={(e) =>
+                        setPromoDraft((prev) => ({ ...prev, subtitle: e.target.value }))
+                      }
+                      placeholder="Short exciting summary shown under the title"
+                      className="w-full px-3 py-2.5 rounded-xl border border-black/15 text-xs"
+                    />
+                  </div>
+
+                  {/* Popup Poster Banner Image */}
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-bold text-[#A50050]">
+                      Popup Banner / Poster Image
+                    </label>
+                    {promoDraft.bannerImage && (
+                      <div className="h-32 sm:h-40 rounded-xl overflow-hidden border border-black/10 bg-[#FAF7F9]">
+                        <SafeImage
+                          src={promoDraft.bannerImage}
+                          alt="Offer popup banner"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        value={promoDraft.bannerImage}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, bannerImage: e.target.value }))
+                        }
+                        placeholder="Paste Banner Image URL or Upload Poster"
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#FAF7F9] border border-black/15 text-xs"
+                      />
+                      <CloudinaryUploadBtn
+                        accept="image/*"
+                        resourceType="image"
+                        label="Upload Popup Poster"
+                        onUploaded={(url) =>
+                          setPromoDraft((prev) => ({ ...prev, bannerImage: url }))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Countdown End Date &amp; Time
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={promoDraft.registrationCloseIso}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({
+                            ...prev,
+                            registrationCloseIso: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Registration Close Label
+                      </label>
+                      <input
+                        value={promoDraft.registrationCloseLabel}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({
+                            ...prev,
+                            registrationCloseLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. 5th July 2026"
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Prizes / Offer Highlight Heading
+                      </label>
+                      <input
+                        value={promoDraft.prizesHeadline}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, prizesHeadline: e.target.value }))
+                        }
+                        placeholder="e.g. Exciting Gifts & Scholarships"
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Prizes / Rewards Details
+                      </label>
+                      <input
+                        value={promoDraft.prizesSummary}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, prizesSummary: e.target.value }))
+                        }
+                        placeholder="1st Prize, 2nd Prize, Participation Certificate..."
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        About Competition / Entrance Test
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={promoDraft.aboutText}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, aboutText: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#555] mb-1">
+                        Rules &amp; Eligibility Guidelines
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={promoDraft.rulesText}
+                        onChange={(e) =>
+                          setPromoDraft((prev) => ({ ...prev, rulesText: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/15 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void saveInstituteConfig({ promoOffer: promoDraft })}
+                    className="px-6 py-3 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-sm font-semibold shadow-md"
+                  >
+                    Save Offer Popup Live
+                  </button>
+                </div>
+
+                {/* Live Registrations Submitted via Homepage Offer Popup */}
+                <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-black/[0.06] flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#181818]">
+                      Popup Registrations &amp; Leads ({allOfferRegistrations.length})
+                    </h3>
+                    <span className="text-[11px] text-[#666]">Real-time Firestore entries</span>
+                  </div>
+                  {allOfferRegistrations.length === 0 ? (
+                    <p className="p-6 text-xs text-[#666] text-center">
+                      No popup registrations submitted yet. When students register from the Home
+                      popup, their Name, Mobile, State &amp; UTR appear here live.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-black/[0.06]">
+                      {allOfferRegistrations.map((reg) => (
+                        <div
+                          key={reg.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-bold text-[#181818]">{reg.fullName}</span>
+                              <span className="font-mono text-[#A50050] font-semibold">
+                                {reg.mobile}
+                              </span>
+                              <span className="text-[#666]">· {reg.state}</span>
+                            </div>
+                            <p className="text-[11px] text-[#555]">
+                              {reg.offerType}: <strong>{reg.offerTitle}</strong> ·{' '}
+                              {reg.feeAmount > 0 ? `Fee ₹${reg.feeAmount}` : 'Free Entry'}
+                              {reg.utrNumber ? ` · UTR: ${reg.utrNumber}` : ''} ·{' '}
+                              {reg.createdAtLabel}
+                            </p>
+                            {reg.note && (
+                              <p className="text-[11px] text-[#666]">Note: {reg.note}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              value={reg.status}
+                              onChange={(e) =>
+                                void updateOfferRegistrationStatus(
+                                  reg.id,
+                                  e.target.value as OfferRegistrationRecord['status']
+                                )
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-black/15 text-xs font-semibold bg-white"
+                            >
+                              <option value="Submitted">Submitted</option>
+                              <option value="Contacted">Contacted</option>
+                              <option value="Confirmed">Confirmed</option>
+                            </select>
+                            <a
+                              href={`https://wa.me/91${reg.mobile.replace(/\D/g, '').slice(-10)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
@@ -2607,11 +3125,151 @@ export const AdminDashboardPage: React.FC = () => {
                     />
                   </div>
 
+                  {/* DAY-BY-DAY VIDEO CLASSES BUILDER (DAY 1, DAY 2, DAY 3...) */}
+                  <div className="p-4 rounded-xl bg-[#FAF7F9] border border-[#A50050]/25 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#A50050] flex items-center gap-1.5">
+                          <Video className="w-4 h-4" />
+                          Day-by-Day Video Classes ({cDayLessonsDraft.length} Days Added)
+                        </p>
+                        <p className="text-[11px] text-[#555] mt-0.5">
+                          Add Day-1, Day-2, Day-3 videos right here — enrolled students see them
+                          immediately inside <strong>Go to Classroom</strong>.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addDraftDayLesson}
+                        className="px-3 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Day {cDayLessonsDraft.length + 1} Video
+                      </button>
+                    </div>
+
+                    {cDayLessonsDraft.length === 0 ? (
+                      <p className="text-xs text-[#666] bg-white rounded-xl p-3 border border-dashed border-black/15 text-center">
+                        No day classes added yet. Tap <strong>+ Add Day 1 Video</strong> to start
+                        building your Day-1, Day-2, Day-3 video course.
+                      </p>
+                    ) : (
+                      <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                        {cDayLessonsDraft.map((dayLes, idx) => (
+                          <div
+                            key={dayLes.id || idx}
+                            className="bg-white rounded-xl p-3 border border-black/10 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#A50050] tabular-nums">
+                                Day {dayLes.dayNumber || idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev
+                                      .filter((_, i) => i !== idx)
+                                      .map((item, nIdx) => ({ ...item, dayNumber: nIdx + 1 }))
+                                  )
+                                }
+                                className="text-[11px] font-semibold text-red-600 inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Remove
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                              <input
+                                type="number"
+                                min={1}
+                                value={dayLes.dayNumber || idx + 1}
+                                onChange={(e) =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, dayNumber: Math.max(1, Number(e.target.value) || 1) }
+                                        : item
+                                    )
+                                  )
+                                }
+                                placeholder="Day #"
+                                className="px-3 py-2 rounded-lg border border-black/15 text-xs tabular-nums"
+                              />
+                              <input
+                                value={dayLes.title}
+                                onChange={(e) =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, title: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                placeholder={`Day ${idx + 1} Class Title (e.g. Measurement & Cutting)`}
+                                className="sm:col-span-2 px-3 py-2 rounded-lg border border-black/15 text-xs"
+                              />
+                              <input
+                                value={dayLes.duration}
+                                onChange={(e) =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, duration: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                placeholder="Duration (35 min)"
+                                className="px-3 py-2 rounded-lg border border-black/15 text-xs"
+                              />
+                            </div>
+                            <DirectVideoUploader
+                              value={dayLes.videoUrl || ''}
+                              onChange={(url) =>
+                                setCDayLessonsDraft((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, videoUrl: url } : item
+                                  )
+                                )
+                              }
+                              title={`Day ${dayLes.dayNumber || idx + 1} Video Upload`}
+                              placeholder="Paste Cloudinary MP4 / YouTube / Zoom Link or Upload from Phone/PC"
+                            />
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                value={dayLes.notesUrl || ''}
+                                onChange={(e) =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, notesUrl: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                placeholder="Day Notes PDF Link (Optional)"
+                                className="flex-1 px-3 py-1.5 rounded-lg border border-black/15 text-xs"
+                              />
+                              <CloudinaryUploadBtn
+                                accept=".pdf,application/pdf"
+                                resourceType="auto"
+                                label="Day PDF"
+                                onUploaded={(url) =>
+                                  setCDayLessonsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, notesUrl: url } : item
+                                    )
+                                  )
+                                }
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     type="submit"
                     className="px-5 py-2.5 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
                   >
-                    Save Course to Firebase
+                    Save Course &amp; Day Classes to Firebase
                   </button>
                 </form>
               )}
@@ -2660,10 +3318,25 @@ export const AdminDashboardPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => setLessonCourseId(isAddingLesson ? null : course.id)}
+                            disabled={startingCourseLiveId === course.id}
+                            onClick={() => void handleGoLiveForCourse(course)}
+                            className="px-3 py-1.5 rounded-lg bg-[#181818] hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                          >
+                            <Radio className="w-3.5 h-3.5 text-red-400" />
+                            {startingCourseLiveId === course.id ? 'Starting...' : 'Go Live'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOpen = isAddingLesson ? null : course.id;
+                              setLessonCourseId(nextOpen);
+                              if (nextOpen) {
+                                setLDayNum(String(totalLessons + 1));
+                              }
+                            }}
                             className="px-3 py-1.5 rounded-lg bg-[#F9E4EF] text-[#A50050] text-xs font-semibold"
                           >
-                            + Add Video / Zoom Lecture
+                            + Add Day Video
                           </button>
                           <button
                             type="button"
@@ -2684,70 +3357,113 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
 
                       {isAddingLesson && (
-                        <form
-                          onSubmit={handleAddLessonToCourse}
-                          className="px-4 pb-4 pt-3 border-t border-black/[0.06] bg-[#FAF7F9] space-y-2.5"
-                        >
-                          <p className="text-xs font-bold text-[#A50050]">
-                            Add Recorded Lecture to {course.shortCode}
-                          </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="px-4 pb-4 pt-3 border-t border-black/[0.06] bg-[#FAF7F9] space-y-3">
+                          {/* Existing Day-by-Day Video Classes List */}
+                          {totalLessons > 0 && (
+                            <div className="space-y-1.5">
+                              <p className="text-[11px] font-bold text-[#555]">
+                                Existing Day-by-Day Classes ({totalLessons})
+                              </p>
+                              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                                {course.modules.flatMap((m) => m.lessons).map((les, idx) => (
+                                  <div
+                                    key={les.id}
+                                    className="bg-white px-3 py-2 rounded-lg border border-black/[0.08] flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <span className="font-bold text-[#A50050] mr-1.5 tabular-nums">
+                                        Day {les.dayNumber || idx + 1}:
+                                      </span>
+                                      <span className="font-semibold text-[#181818]">
+                                        {les.title}
+                                      </span>
+                                      <span className="text-[#777] ml-1.5">({les.duration})</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleDeleteLessonFromCourse(course, les.id)}
+                                      className="text-red-600 hover:bg-red-50 p-1 rounded"
+                                      aria-label="Remove day class"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <form onSubmit={handleAddLessonToCourse} className="space-y-2.5">
+                            <p className="text-xs font-bold text-[#A50050]">
+                              Add Day-by-Day Video Class to {course.shortCode}
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                              <input
+                                type="number"
+                                min={1}
+                                value={lDayNum}
+                                onChange={(e) => setLDayNum(e.target.value)}
+                                placeholder="Day #"
+                                required
+                                className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs tabular-nums"
+                              />
+                              <input
+                                value={lTitle}
+                                onChange={(e) => setLTitle(e.target.value)}
+                                placeholder={`Day ${lDayNum || totalLessons + 1} Class Title`}
+                                required
+                                className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                              />
+                              <input
+                                value={lDuration}
+                                onChange={(e) => setLDuration(e.target.value)}
+                                placeholder="Duration (e.g. 35 min)"
+                                className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                              />
+                            </div>
+                            <DirectVideoUploader
+                              value={lVideoUrl}
+                              onChange={setLVideoUrl}
+                              title="Day Video (Direct Gallery / PC Upload or Link)"
+                              placeholder="Or paste Cloudinary MP4 / YouTube / Zoom Link"
+                            />
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                value={lNotesUrl}
+                                onChange={(e) => setLNotesUrl(e.target.value)}
+                                placeholder="Cloudinary PDF Notes Link (Optional)"
+                                className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                              />
+                              <CloudinaryUploadBtn
+                                accept=".pdf,application/pdf"
+                                resourceType="auto"
+                                label="Upload PDF"
+                                onUploaded={setLNotesUrl}
+                              />
+                            </div>
                             <input
-                              value={lTitle}
-                              onChange={(e) => setLTitle(e.target.value)}
-                              placeholder="Lesson Title"
-                              required
-                              className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
+                              value={lDesc}
+                              onChange={(e) => setLDesc(e.target.value)}
+                              placeholder="Short summary of what students learn on this day"
+                              className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
                             />
-                            <input
-                              value={lDuration}
-                              onChange={(e) => setLDuration(e.target.value)}
-                              placeholder="Duration (e.g. 35 min)"
-                              className="px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
-                            />
-                          </div>
-                          <DirectVideoUploader
-                            value={lVideoUrl}
-                            onChange={setLVideoUrl}
-                            title="Lecture Video (Direct Gallery / PC Upload or Link)"
-                            placeholder="Or paste Cloudinary MP4 / YouTube / Zoom Link"
-                          />
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              value={lNotesUrl}
-                              onChange={(e) => setLNotesUrl(e.target.value)}
-                              placeholder="Cloudinary PDF Notes Link (Optional)"
-                              className="flex-1 px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
-                            />
-                            <CloudinaryUploadBtn
-                              accept=".pdf,application/pdf"
-                              resourceType="auto"
-                              label="Upload PDF"
-                              onUploaded={setLNotesUrl}
-                            />
-                          </div>
-                          <input
-                            value={lDesc}
-                            onChange={(e) => setLDesc(e.target.value)}
-                            placeholder="Short lesson summary"
-                            className="w-full px-3 py-2 rounded-xl bg-white border border-black/15 text-xs"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              type="submit"
-                              className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
-                            >
-                              Save Lecture
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLessonCourseId(null)}
-                              className="px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </form>
+                            <div className="flex gap-2">
+                              <button
+                                type="submit"
+                                className="px-4 py-2 rounded-xl bg-[#A50050] text-white text-xs font-semibold"
+                              >
+                                Save Day {lDayNum || totalLessons + 1} Class
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLessonCourseId(null)}
+                                className="px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold"
+                              >
+                                Close
+                              </button>
+                            </div>
+                          </form>
+                        </div>
                       )}
                     </div>
                   );
@@ -4202,6 +4918,80 @@ export const AdminDashboardPage: React.FC = () => {
                   Send to All Students
                 </button>
               </form>
+
+              {/* Course Classroom Discussions Inbox (Answers Student Discussion Questions!) */}
+              <div className="bg-white rounded-xl border border-[#A50050]/20 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-black/[0.06] flex flex-wrap items-center justify-between gap-2 bg-[#FFF6FA]">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#181818]">
+                      Course Classroom Discussions ({courseDiscussions.length})
+                    </h2>
+                    <p className="text-[11px] text-[#666]">
+                      Student messages posted inside any course&rsquo;s Discussion tab appear here
+                      live. Your reply displays immediately inside their Classroom.
+                    </p>
+                  </div>
+                </div>
+                {courseDiscussions.length === 0 ? (
+                  <p className="p-6 text-xs text-[#666] text-center">
+                    No student course discussion questions yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06]">
+                    {courseDiscussions.map((post) => (
+                      <div key={post.id} className="p-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-[#181818]">{post.studentName}</span>
+                            <span className="text-[11px] font-semibold text-[#A50050]">
+                              {post.courseName}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-[#777]">{post.createdAtLabel}</span>
+                            <button
+                              type="button"
+                              onClick={() => void deleteCourseDiscussion(post.id)}
+                              aria-label="Delete discussion"
+                              className="p-1 rounded text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#333] bg-[#FAF7F9] p-3 rounded-xl">
+                          {post.text}
+                        </p>
+                        {post.reply && (
+                          <p className="text-[11px] text-emerald-700 font-semibold">
+                            Replied by {post.repliedBy || 'IFDA Faculty'}: {post.reply}
+                          </p>
+                        )}
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            value={discReplyMap[post.id] ?? post.reply ?? ''}
+                            onChange={(e) =>
+                              setDiscReplyMap((prev) => ({ ...prev, [post.id]: e.target.value }))
+                            }
+                            placeholder="Write faculty reply (shown directly in student's course Discussion)..."
+                            className="flex-1 px-3 py-2 rounded-xl border border-black/15 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const txt = (discReplyMap[post.id] ?? post.reply ?? '').trim();
+                              if (txt) void replyCourseDiscussion(post.id, txt);
+                            }}
+                            className="px-4 py-2 rounded-xl bg-[#A50050] hover:bg-[#840040] text-white text-xs font-semibold shrink-0"
+                          >
+                            {post.reply ? 'Update Reply' : 'Post Faculty Reply'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* Tickets Queue */}
               <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">

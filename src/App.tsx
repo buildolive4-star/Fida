@@ -46,6 +46,7 @@ import {
 } from './pages/ProfileAccountPages';
 import { AdminDashboardPage, AdminGatePage } from './pages/AdminPages';
 import { ShopPage } from './pages/ShopPage';
+import { SloperPage } from './pages/SloperPage';
 
 const AppRouter: React.FC = () => {
   const { route, settings, authReady, firebaseUser, adminRole } = useApp();
@@ -135,6 +136,8 @@ const AppRouter: React.FC = () => {
         return <FashionPortfolioPage />;
       case 'shop':
         return <ShopPage />;
+      case 'sloper':
+        return <SloperPage />;
       case 'settings':
         return <SettingsPage />;
       case 'admin-gate':

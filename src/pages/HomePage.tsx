@@ -5,21 +5,40 @@ import {
   Calendar,
   ClipboardCheck,
   GraduationCap,
-  Headphones,
   MapPin,
   Play,
+  Scissors,
   ShoppingBag,
+  Sparkles,
   Trophy,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HERO_SLIDES } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/AppChrome';
+import { HomeOfferPopup } from '../components/HomeOfferPopup';
 import { ScreenId } from '../types/app';
 
 export const HomePage: React.FC = () => {
   const { navigate, courses, events, instituteConfig } = useApp();
   const [slideIndex, setSlideIndex] = useState(0);
+  const [offerPopupOpen, setOfferPopupOpen] = useState(false);
+
+  const promoOffer = instituteConfig.promoOffer;
+
+  // Auto-open Admin-enabled Homepage Offer / Entrance Test / Competition Popup once per session
+  useEffect(() => {
+    if (!promoOffer?.enabled || !promoOffer.title?.trim()) return;
+    const seenKey = `ifda_offer_seen_${promoOffer.title.slice(0, 40)}`;
+    try {
+      if (sessionStorage.getItem(seenKey)) return;
+      sessionStorage.setItem(seenKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+    const timer = window.setTimeout(() => setOfferPopupOpen(true), 550);
+    return () => window.clearTimeout(timer);
+  }, [promoOffer?.enabled, promoOffer?.title]);
 
   const slides =
     instituteConfig.heroSlides && instituteConfig.heroSlides.length > 0
@@ -52,6 +71,11 @@ export const HomePage: React.FC = () => {
       icon: <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-[#A50050] text-[#A50050]" />,
     },
     {
+      label: 'Sloper',
+      screen: 'sloper',
+      icon: <Scissors className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
+    },
+    {
       label: 'Study Materials',
       screen: 'study-materials',
       icon: <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
@@ -70,11 +94,6 @@ export const HomePage: React.FC = () => {
       label: 'Certificates',
       screen: 'certificates',
       icon: <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
-    },
-    {
-      label: 'Expert Support',
-      screen: 'support',
-      icon: <Headphones className="w-5 h-5 sm:w-6 sm:h-6 text-[#A50050]" strokeWidth={2.1} />,
     },
   ];
 
@@ -210,6 +229,36 @@ export const HomePage: React.FC = () => {
           );
         })()}
       </section>
+
+      {/* ACTIVE OFFER / COMPETITION / ENTRANCE TEST QUICK-OPEN STRIP */}
+      {promoOffer?.enabled && promoOffer.title?.trim() && (
+        <section className="px-3 sm:px-5 pt-3.5">
+          <button
+            type="button"
+            onClick={() => setOfferPopupOpen(true)}
+            className="w-full text-left rounded-2xl bg-gradient-to-r from-[#181014] via-[#2B0C1C] to-[#A50050] p-3.5 sm:p-4 text-white border border-[#D4A017]/40 shadow-md flex items-center justify-between gap-3 active:scale-[0.99] transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#D4A017] text-[#140E05] flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#F5D372]">
+                  {promoOffer.badge || promoOffer.offerType}
+                  {promoOffer.registrationCloseLabel ? ` · Ends ${promoOffer.registrationCloseLabel}` : ''}
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                  {promoOffer.title}
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1.5 rounded-xl bg-white text-[#A50050] text-[11px] font-extrabold shrink-0 flex items-center gap-1">
+              {promoOffer.ctaLabel || 'Open'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </section>
+      )}
 
       {/* SECTION 4: OUR COURSES (EXACT 3-COLUMN GRID OF 6 COURSES) */}
       <section className="px-3 sm:px-5 pt-5 pb-4">
@@ -368,6 +417,15 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         </section>
+      )}
+
+      {/* Admin-Configurable Homepage Offer / Entrance Test / Competition Popup */}
+      {promoOffer?.enabled && (
+        <HomeOfferPopup
+          offer={promoOffer}
+          open={offerPopupOpen}
+          onClose={() => setOfferPopupOpen(false)}
+        />
       )}
     </div>
   );

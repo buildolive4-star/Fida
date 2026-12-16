@@ -147,7 +147,7 @@ service cloud.firestore {
           'supportHours', 'instituteAddress', 'directorName',
           'upiId', 'paymentQrUrl', 'paymentNote',
           'paymentGatewayProvider', 'paymentServerUrl', 'paymentDisplayName', 'paymentOnlineEnabled',
-          'heroSlides', 'isPublic', 'updatedAt'
+          'heroSlides', 'promoOffer', 'isPublic', 'updatedAt'
         ])
         && data.id == configId
         && isOptionalString(data, 'cloudinaryCloudName', 120)
@@ -166,6 +166,7 @@ service cloud.firestore {
         && isOptionalString(data, 'paymentDisplayName', 120)
         && isOptionalBool(data, 'paymentOnlineEnabled')
         && (!('heroSlides' in data) || isBoundedList(data.heroSlides, 10))
+        && (!('promoOffer' in data) || data.promoOffer is map)
         && data.isPublic is bool
         && data.updatedAt is timestamp;
     }
@@ -1121,6 +1122,101 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isAnyAdmin() && isValidId(orderId);
+    }
+
+    // =========================================================================
+    // COURSE CLASSROOM DISCUSSIONS (STUDENT QUESTIONS -> ADMIN REPLIES)
+    // =========================================================================
+    function isValidCourseDiscussion(data, postId) {
+      return data.keys().hasAll([
+          'id', 'courseId', 'courseName', 'userId', 'studentName',
+          'text', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'courseId', 'courseName', 'userId', 'studentName',
+          'text', 'reply', 'repliedBy', 'createdAtLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.id == postId
+        && isNonEmptyString(data.courseId, 128)
+        && isNonEmptyString(data.courseName, 180)
+        && isNonEmptyString(data.userId, 128)
+        && isNonEmptyString(data.studentName, 120)
+        && isNonEmptyString(data.text, 2000)
+        && isOptionalString(data, 'reply', 2000)
+        && isOptionalString(data, 'repliedBy', 120)
+        && isOptionalString(data, 'createdAtLabel', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /courseDiscussions/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidCourseDiscussion(incoming(), postId)
+        && incoming().userId == request.auth.uid
+        && (!('reply' in incoming()) || incoming().reply == '')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAnyAdmin()
+        && isValidId(postId)
+        && isValidCourseDiscussion(incoming(), postId)
+        && incoming().userId == existing().userId
+        && incoming().courseId == existing().courseId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(postId)
+        && (isAnyAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    // =========================================================================
+    // HOMEPAGE OFFER / ENTRANCE TEST / COMPETITION REGISTRATIONS
+    // =========================================================================
+    function isValidOfferRegistration(data, regId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'offerTitle', 'offerType', 'fullName',
+          'mobile', 'state', 'feeAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'offerTitle', 'offerType', 'fullName',
+          'mobile', 'state', 'email', 'note', 'feeAmount', 'utrNumber',
+          'status', 'createdAtLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.id == regId
+        && isNonEmptyString(data.userId, 128)
+        && isNonEmptyString(data.offerTitle, 200)
+        && isNonEmptyString(data.offerType, 60)
+        && isNonEmptyString(data.fullName, 120)
+        && isNonEmptyString(data.mobile, 30)
+        && isNonEmptyString(data.state, 80)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'note', 500)
+        && data.feeAmount is number && data.feeAmount >= 0
+        && isOptionalString(data, 'utrNumber', 100)
+        && data.status in ['Submitted', 'Confirmed', 'Contacted']
+        && isOptionalString(data, 'createdAtLabel', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /offerRegistrations/{regId} {
+      allow get: if isValidId(regId) && isSignedIn() && (existing().userId == request.auth.uid || isAnyAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAnyAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(regId)
+        && isValidOfferRegistration(incoming(), regId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAnyAdmin()
+        && isValidId(regId)
+        && isValidOfferRegistration(incoming(), regId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAnyAdmin() && isValidId(regId);
     }
   }
 }
