@@ -21,6 +21,26 @@
           loc.replace(base + '/ios/');
           return;
         }
+        if (path.endsWith('/privacy-policy') || path.endsWith('/privacy')) {
+          loc.replace(base + '/privacy-policy/');
+          return;
+        }
+        if (path.endsWith('/delete-account') || path.endsWith('/account-deletion')) {
+          loc.replace(base + '/delete-account/');
+          return;
+        }
+        if (path.endsWith('/terms') || path.endsWith('/refund-policy')) {
+          loc.replace(base + '/terms/');
+          return;
+        }
+        if (path.endsWith('/support')) {
+          loc.replace(base + '/support/');
+          return;
+        }
+        if (path.endsWith('/child-safety')) {
+          loc.replace(base + '/child-safety/');
+          return;
+        }
         loc.replace(base + '/');
       })();
     </script>
