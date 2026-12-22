@@ -66,6 +66,11 @@ jobs:
             else
               rm -f dist/IFDA-Student-App.apk
             fi
+            if git show origin/gh-pages:IFDA-Student-App.aab > dist/IFDA-Student-App.aab 2>/dev/null && [ -s dist/IFDA-Student-App.aab ]; then
+              echo "Preserved existing IFDA-Student-App.aab ($(du -h dist/IFDA-Student-App.aab | awk '{print $1}'))"
+            else
+              rm -f dist/IFDA-Student-App.aab
+            fi
           fi
 
       - name: Deploy to gh-pages branch

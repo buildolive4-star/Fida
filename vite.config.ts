@@ -63,6 +63,7 @@ export default defineConfig(() => {
             /^\/raw\//,
             /^\/copy-server/,
             /\.apk$/i,
+            /\.aab$/i,
             /\.mobileconfig$/i,
             /\.pdf$/i,
           ],
