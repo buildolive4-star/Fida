@@ -411,6 +411,16 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, re
+
+          vars_path = "android/variables.gradle"
+          if os.path.exists(vars_path):
+              with open(vars_path, "r", encoding="utf-8") as vf:
+                  vtxt = vf.read()
+              vtxt = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", vtxt)
+              with open(vars_path, "w", encoding="utf-8") as vf:
+                  vf.write(vtxt)
+              print("Updated android/variables.gradle: minSdkVersion = 24")
+
           gradle_path = "android/app/build.gradle"
           with open(gradle_path, "r", encoding="utf-8") as f:
               txt = f.read()
@@ -421,6 +431,7 @@ jobs:
 
           txt = re.sub(r"versionCode\s+\d+", f"versionCode {version_code}", txt, count=1)
           txt = re.sub(r'versionName\s+"[^"]+"', f'versionName "{version_name}"', txt, count=1)
+          txt = re.sub(r"minSdkVersion\s+[^\r\n]+", "minSdkVersion 24", txt, count=1)
 
           if "debuggable false" not in txt:
               txt = re.sub(
@@ -432,7 +443,7 @@ jobs:
 
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(txt)
-          print(f"Configured release build: versionCode={version_code}, versionName={version_name}, debuggable=false")
+          print(f"Configured release build: minSdkVersion=24, versionCode={version_code}, versionName={version_name}, debuggable=false")
           PY
 
       - name: Build & Sign Production Release APK & Play Store AAB
