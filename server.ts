@@ -913,7 +913,17 @@ function handleIosProfileDownload(_req: Request, res: Response) {
 app.get('/download/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
 app.get('/IFDA-iOS-App.mobileconfig', handleIosProfileDownload);
 
-function serveStaticSubpage(subDir: 'ios' | 'download') {
+type StaticSubpageDir =
+  | 'ios'
+  | 'download'
+  | 'play-key'
+  | 'privacy-policy'
+  | 'delete-account'
+  | 'terms'
+  | 'support'
+  | 'child-safety';
+
+function serveStaticSubpage(subDir: StaticSubpageDir) {
   return (req: Request, res: Response) => {
     if (!req.path.endsWith('/')) {
       return res.redirect(302, `${req.path}/`);
@@ -934,6 +944,12 @@ function serveStaticSubpage(subDir: 'ios' | 'download') {
 
 app.get(['/ios', '/ios/'], serveStaticSubpage('ios'));
 app.get(['/download', '/download/'], serveStaticSubpage('download'));
+app.get(['/play-key', '/play-key/'], serveStaticSubpage('play-key'));
+app.get(['/privacy-policy', '/privacy-policy/'], serveStaticSubpage('privacy-policy'));
+app.get(['/delete-account', '/delete-account/'], serveStaticSubpage('delete-account'));
+app.get(['/terms', '/terms/'], serveStaticSubpage('terms'));
+app.get(['/support', '/support/'], serveStaticSubpage('support'));
+app.get(['/child-safety', '/child-safety/'], serveStaticSubpage('child-safety'));
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>IFDA — 1-Tap Play Store Key Generator</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#09070B" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../pwa-192x192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09070b;
+      --surface: #130e14;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-gold: rgba(212, 160, 23, 0.35);
+      --text: #faf6f8;
+      --muted: #c8bcc3;
+      --dim: #978a92;
+      --crimson: #a50050;
+      --crimson-hover: #be0a61;
+      --gold: #f0d27a;
+      --ok: #34d399;
+      --font-display: "Cormorant Garamond", Georgia, serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background: var(--bg); color: var(--text); }
+    body {
+      margin: 0; font-family: var(--font-body);
+      background:
+        radial-gradient(820px 460px at 85% 0%, rgba(165, 0, 80, 0.22), transparent 62%),
+        var(--bg);
+      color: var(--text); line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      padding: 20px 16px 64px;
+    }
+    .container { width: 100%; max-width: 760px; margin: 0 auto; }
+    .kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px; }
+    h1 { font-family: var(--font-display); font-size: clamp(2rem, 4.5vw, 2.8rem); line-height: 1.1; margin: 0 0 10px; }
+    .lead { font-size: 14px; color: var(--muted); margin: 0 0 22px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 20px; margin-bottom: 16px;
+    }
+    .card.gold { border-color: var(--border-gold); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 48px; padding: 12px 20px; border-radius: 12px; border: none;
+      font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+      text-decoration: none; width: 100%;
+    }
+    .btn-primary { background: var(--crimson); color: #fff; }
+    .btn-primary:hover { background: var(--crimson-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: wait; }
+    .btn-gold { background: linear-gradient(135deg, #e0b232, #c69110); color: #140f08; }
+    .btn-outline { background: rgba(255, 255, 255, 0.04); color: var(--gold); border: 1px solid var(--border-gold); }
+    .btn-row { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+    @media (min-width: 560px) { .btn-row { grid-template-columns: 1fr 1fr; } }
+    .secret-box {
+      background: #0a080c; border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-top: 12px;
+    }
+    .secret-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 6px;
+    }
+    .secret-name { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--gold); }
+    .copy-btn {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-gold);
+      background: rgba(212, 160, 23, 0.14); color: var(--gold);
+      font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .copy-btn.copied { background: rgba(52, 211, 153, 0.18); border-color: var(--ok); color: var(--ok); }
+    .secret-val {
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--muted);
+      word-break: break-all; max-height: 76px; overflow: hidden;
+    }
+    .step-badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px; background: rgba(165, 0, 80, 0.25);
+      color: #ff9bc7; margin-bottom: 8px;
+    }
+    h2 { font-family: var(--font-display); font-size: 24px; margin: 0 0 8px; }
+    p, li { font-size: 13.5px; color: var(--muted); margin: 0 0 8px; }
+    ol { padding-left: 18px; margin: 6px 0 0; }
+    li { margin-bottom: 6px; }
+    .hidden { display: none; }
+    .sha-pill {
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--ok);
+      background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.35);
+      padding: 8px 12px; border-radius: 10px; word-break: break-all; margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <p class="kicker">Zero-Terminal Mobile Tool · 100% Private On Your Phone</p>
+    <h1>IFDA Play Store Key Setup</h1>
+    <p class="lead">
+      No laptop or command needed. Everything generates privately inside your phone browser (never sent to any server).
+    </p>
+
+    <div class="card gold">
+      <button id="gen-btn" type="button" class="btn btn-primary" onclick="generateAll()">
+        1-Tap: Generate Permanent Play Store Key
+      </button>
+      <p id="status-msg" style="margin-top: 10px; font-size: 12.5px; color: var(--dim);">
+        Tap the button above once. Then follow Steps 1, 2, and 3 below.
+      </p>
+    </div>
+
+    <div id="result-area" class="hidden">
+      <div class="card">
+        <span class="step-badge">STEP 1 · PLAY CONSOLE UPLOAD KEY RESET</span>
+        <h2>Download Public Certificate (.pem)</h2>
+        <p>Download this `.pem` file and upload it in Google Play Console &rarr; <strong>App integrity</strong> &rarr; <strong>Play App Signing</strong> &rarr; <strong>Request upload key reset</strong>.</p>
+        <div id="sha1-box" class="sha-pill"></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-gold" onclick="downloadPem()">Download upload_certificate.pem</button>
+          <button type="button" class="btn btn-outline" onclick="downloadP12()">Backup Keystore (.p12)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="step-badge">STEP 2 · SAVE 4 SECRETS IN GITHUB</span>
+        <h2>Tap Copy &amp; Paste into GitHub Secrets</h2>
+        <p>Open GitHub Repository Secrets, tap <strong>New repository secret</strong> for each of the 4 items below:</p>
+        <a class="btn btn-outline" href="https://github.com/buildolive4-star/Fida/settings/secrets/actions" target="_blank" rel="noopener noreferrer" style="margin-top: 8px;">
+          Open GitHub Secrets Page &rarr;
+        </a>
+
+        <div class="secret-box">
+          <div class="secret-head">
+            <span class="secret-name">1. ANDROID_KEYSTORE_BASE64</span>
+            <button type="button" class="copy-btn" onclick="copySecret('b64', this)">Copy</button>
+          </div>
+          <div id="val-b64" class="secret-val"></div>
+        </div>
+
+        <div class="secret-box">
+          <div class="secret-head">
+            <span class="secret-name">2. ANDROID_KEYSTORE_PASS</span>
+            <button type="button" class="copy-btn" onclick="copySecret('pass', this)">Copy</button>
+          </div>
+          <div id="val-pass" class="secret-val"></div>
+        </div>
+
+        <div class="secret-box">
+          <div class="secret-head">
+            <span class="secret-name">3. ANDROID_KEY_ALIAS</span>
+            <button type="button" class="copy-btn" onclick="copySecret('alias', this)">Copy</button>
+          </div>
+          <div id="val-alias" class="secret-val">ifda-release</div>
+        </div>
+
+        <div class="secret-box">
+          <div class="secret-head">
+            <span class="secret-name">4. ANDROID_KEY_PASS</span>
+            <button type="button" class="copy-btn" onclick="copySecret('pass', this)">Copy</button>
+          </div>
+          <div id="val-pass2" class="secret-val"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="step-badge">STEP 3 · REBUILD &amp; UPLOAD</span>
+        <h2>Final Upload</h2>
+        <ol>
+          <li>After saving the 4 GitHub Secrets above, open <strong>Actions &rarr; Build Android APK &amp; Play Store AAB &rarr; Run workflow</strong>.</li>
+          <li>Download the fresh <code>https://ifda.co.in/IFDA-Student-App.aab</code>.</li>
+          <li>Once Google approves your upload key reset (or on a new Play Console app), upload that <code>.aab</code> — every future update will work forever with zero key errors.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let generated = null;
+
+    const u8 = (arr) => new Uint8Array(arr);
+    const concat = (...bufs) => {
+      const total = bufs.reduce((a, b) => a + b.length, 0);
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const b of bufs) { out.set(b, off); off += b.length; }
+      return out;
+    };
+    const derLen = (n) => {
+      if (n < 0x80) return u8([n]);
+      const bytes = [];
+      let t = n;
+      while (t > 0) { bytes.unshift(t & 0xff); t >>= 8; }
+      return u8([0x80 | bytes.length, ...bytes]);
+    };
+    const tlv = (tag, ...parts) => {
+      const body = concat(...parts);
+      return concat(u8([tag]), derLen(body.length), body);
+    };
+    const seq = (...p) => tlv(0x30, ...p);
+    const setTag = (...p) => tlv(0x31, ...p);
+    const intBuf = (buf) => {
+      let b = buf;
+      while (b.length > 1 && b[0] === 0 && (b[1] & 0x80) === 0) b = b.slice(1);
+      if (b[0] & 0x80) b = concat(u8([0]), b);
+      return tlv(0x02, b);
+    };
+    const intNum = (n) => {
+      const arr = [];
+      let v = n;
+      do { arr.unshift(v & 0xff); v >>= 8; } while (v > 0);
+      return intBuf(u8(arr));
+    };
+    const oct = (b) => tlv(0x04, b);
+    const bitStr = (b) => tlv(0x03, u8([0]), b);
+    const utf8Bytes = (s) => new TextEncoder().encode(s);
+    const utf8 = (s) => tlv(0x0c, utf8Bytes(s));
+    const prt = (s) => tlv(0x13, utf8Bytes(s));
+    const utc = (d) => {
+      const p = (n) => String(n).padStart(2, "0");
+      return tlv(0x17, utf8Bytes(`${String(d.getUTCFullYear()).slice(-2)}${p(d.getUTCMonth()+1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`));
+    };
+    const genTime = (d) => {
+      const p = (n) => String(n).padStart(2, "0");
+      return tlv(0x18, utf8Bytes(`${d.getUTCFullYear()}${p(d.getUTCMonth()+1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`));
+    };
+    const oid = (s) => {
+      const nums = s.split(".").map(Number);
+      const out = [40 * nums[0] + nums[1]];
+      for (let i = 2; i < nums.length; i++) {
+        let v = nums[i];
+        const tmp = [v & 0x7f];
+        while (v >= 0x80) { v >>= 7; tmp.unshift((v & 0x7f) | 0x80); }
+        out.push(...tmp);
+      }
+      return tlv(0x06, u8(out));
+    };
+    const ctx = (n, inner) => tlv(0xa0 | n, inner);
+    const bmpStr = (s, withNull = false) => {
+      const len = s.length + (withNull ? 1 : 0);
+      const b = new Uint8Array(len * 2);
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        b[i * 2] = (c >> 8) & 0xff;
+        b[i * 2 + 1] = c & 0xff;
+      }
+      return withNull ? b : tlv(0x1e, b);
+    };
+    const toBase64 = (bytes) => {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    };
+
+    async function generateAll() {
+      const btn = document.getElementById("gen-btn");
+      const msg = document.getElementById("status-msg");
+      try {
+        btn.disabled = true;
+        msg.textContent = "Generating 2048-bit RSA Play Store Keystore...";
+        const subtle = window.crypto.subtle;
+
+        const kp = await subtle.generateKey(
+          { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: u8([1, 0, 1]), hash: "SHA-256" },
+          true, ["sign", "verify"]
+        );
+        const pkcs8 = u8(await subtle.exportKey("pkcs8", kp.privateKey));
+        const spki = u8(await subtle.exportKey("spki", kp.publicKey));
+
+        const nameSeq = seq(
+          setTag(seq(oid("2.5.4.6"), prt("IN"))),
+          setTag(seq(oid("2.5.4.10"), utf8("IFDA"))),
+          setTag(seq(oid("2.5.4.3"), utf8("IFDA Institute of Fashion Design and Art")))
+        );
+        const algSha256Rsa = seq(oid("1.2.840.113549.1.1.11"), tlv(0x05));
+        const now = new Date();
+        const exp = new Date(now.getTime() + 10000 * 86400 * 1000);
+        const serial = window.crypto.getRandomValues(new Uint8Array(8));
+        serial[0] &= 0x7f;
+
+        const tbs = seq(ctx(0, intNum(2)), intBuf(serial), algSha256Rsa, nameSeq, seq(utc(now), genTime(exp)), nameSeq, spki);
+        const sig = u8(await subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, tbs));
+        const certDer = seq(tbs, algSha256Rsa, bitStr(sig));
+
+        const sha1Digest = u8(await subtle.digest("SHA-1", certDer));
+        const sha1Hex = Array.from(sha1Digest).map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(":");
+        const pem = "-----BEGIN CERTIFICATE-----\n" + toBase64(certDer).match(/.{1,64}/g).join("\n") + "\n-----END CERTIFICATE-----\n";
+
+        const passBytes = window.crypto.getRandomValues(new Uint8Array(12));
+        const pass = "Ifda" + Array.from(passBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+        const passUtf8 = utf8Bytes(pass);
+        const passBmpNull = bmpStr(pass, true);
+
+        const pbes2Encrypt = async (plainBuf) => {
+          const salt = window.crypto.getRandomValues(new Uint8Array(16));
+          const iv = window.crypto.getRandomValues(new Uint8Array(16));
+          const iter = 10000;
+          const baseKey = await subtle.importKey("raw", passUtf8, "PBKDF2", false, ["deriveKey"]);
+          const aesKey = await subtle.deriveKey(
+            { name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" },
+            baseKey, { name: "AES-CBC", length: 256 }, false, ["encrypt"]
+          );
+          const enc = u8(await subtle.encrypt({ name: "AES-CBC", iv }, aesKey, plainBuf));
+          const algId = seq(
+            oid("1.2.840.113549.1.5.13"),
+            seq(
+              seq(oid("1.2.840.113549.1.5.12"), seq(oct(salt), intNum(iter), intNum(32), seq(oid("1.2.840.113549.2.9"), tlv(0x05)))),
+              seq(oid("2.16.840.1.101.3.4.1.42"), oct(iv))
+            )
+          );
+          return { algId, enc };
+        };
+
+        const localKeyId = window.crypto.getRandomValues(new Uint8Array(4));
+        const attrs = setTag(
+          seq(oid("1.2.840.113549.1.9.20"), setTag(bmpStr("ifda-release"))),
+          seq(oid("1.2.840.113549.1.9.21"), setTag(oct(localKeyId)))
+        );
+
+        const keyEnc = await pbes2Encrypt(pkcs8);
+        const keyBag = seq(oid("1.2.840.113549.1.12.10.1.2"), ctx(0, seq(keyEnc.algId, oct(keyEnc.enc))), attrs);
+        const keyContentInfo = seq(oid("1.2.840.113549.1.7.1"), ctx(0, oct(seq(keyBag))));
+
+        const certBag = seq(oid("1.2.840.113549.1.12.10.1.3"), ctx(0, seq(oid("1.2.840.113549.1.9.22.1"), ctx(0, oct(certDer)))), attrs);
+        const certEnc = await pbes2Encrypt(seq(certBag));
+        const certContentInfo = seq(
+          oid("1.2.840.113549.1.7.6"),
+          ctx(0, seq(intNum(0), seq(oid("1.2.840.113549.1.7.1"), certEnc.algId, tlv(0x80, certEnc.enc))))
+        );
+
+        const authSafeBytes = seq(keyContentInfo, certContentInfo);
+
+        const pkcs12KdfSha256 = async (salt, iter, idByte, outLen) => {
+          const v = 64, u = 32;
+          const D = new Uint8Array(v).fill(idByte);
+          const padRepeat = (buf) => {
+            if (buf.length === 0) return new Uint8Array(0);
+            const len = Math.ceil(buf.length / v) * v;
+            const out = new Uint8Array(len);
+            for (let i = 0; i < len; i++) out[i] = buf[i % buf.length];
+            return out;
+          };
+          let I = concat(padRepeat(salt), padRepeat(passBmpNull));
+          const c = Math.ceil(outLen / u);
+          const A = [];
+          for (let i = 0; i < c; i++) {
+            let Ai = concat(D, I);
+            for (let j = 0; j < iter; j++) Ai = u8(await subtle.digest("SHA-256", Ai));
+            A.push(Ai);
+            const B = padRepeat(Ai);
+            for (let k = 0; k < I.length; k += v) {
+              let carry = 1;
+              for (let b = v - 1; b >= 0; b--) {
+                const sum = I[k + b] + B[b] + carry;
+                I[k + b] = sum & 0xff;
+                carry = sum >> 8;
+              }
+            }
+          }
+          return concat(...A).slice(0, outLen);
+        };
+
+        const macSalt = window.crypto.getRandomValues(new Uint8Array(16));
+        const macIter = 2048;
+        const macKeyBytes = await pkcs12KdfSha256(macSalt, macIter, 3, 32);
+        const macKey = await subtle.importKey("raw", macKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        const macDigest = u8(await subtle.sign("HMAC", macKey, authSafeBytes));
+        const macData = seq(seq(seq(oid("2.16.840.1.101.3.4.2.1"), tlv(0x05)), oct(macDigest)), oct(macSalt), intNum(macIter));
+
+        const pfx = seq(intNum(3), seq(oid("1.2.840.113549.1.7.1"), ctx(0, oct(authSafeBytes))), macData);
+        const b64 = toBase64(pfx);
+
+        generated = { b64, pass, alias: "ifda-release", pem, pfx, sha1Hex };
+
+        document.getElementById("sha1-box").textContent = "New Key SHA-1: " + sha1Hex;
+        document.getElementById("val-b64").textContent = b64.slice(0, 90) + "... (" + b64.length + " chars)";
+        document.getElementById("val-pass").textContent = pass;
+        document.getElementById("val-pass2").textContent = pass;
+        document.getElementById("result-area").classList.remove("hidden");
+        msg.textContent = "Ready! Follow Steps 1, 2 & 3 below — do NOT reload this page until you finish copying.";
+        msg.style.color = "#34d399";
+      } catch (err) {
+        msg.textContent = "Error: " + (err && err.message ? err.message : String(err));
+        msg.style.color = "#fb7185";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function downloadPem() {
+      if (!generated) return;
+      const blob = new Blob([generated.pem], { type: "application/x-pem-file" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "upload_certificate.pem";
+      a.click();
+    }
+
+    function downloadP12() {
+      if (!generated) return;
+      const blob = new Blob([generated.pfx], { type: "application/x-pkcs12" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "ifda-release.p12";
+      a.click();
+    }
+
+    async function copySecret(kind, btn) {
+      if (!generated) return;
+      const text = kind === "b64" ? generated.b64 : kind === "pass" ? generated.pass : generated.alias;
+      await navigator.clipboard.writeText(text);
+      const prev = btn.textContent;
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove("copied"); }, 1800);
+    }
+  </script>
+</body>
+</html>

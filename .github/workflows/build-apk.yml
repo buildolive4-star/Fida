@@ -481,11 +481,13 @@ jobs:
             STORE_PASS="${ANDROID_KEYSTORE_PASS}"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-ifda-release}"
             KEY_PASS="${ANDROID_KEY_PASS:-$STORE_PASS}"
+            KEYSTORE_MODE="Persistent (GitHub Secret ANDROID_KEYSTORE_BASE64)"
           else
-            echo "Generating RSA-2048 Release Keystore for signed release APK & AAB..."
+            echo "Generating ephemeral RSA-2048 Release Keystore for signed release APK & AAB..."
             STORE_PASS=$(openssl rand -hex 24)
             KEY_PASS="$STORE_PASS"
             KEY_ALIAS="ifda-release"
+            KEYSTORE_MODE="Ephemeral (WARNING: Set ANDROID_KEYSTORE_BASE64 in GitHub Secrets for Play Store updates)"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_PATH" \
               -storetype PKCS12 \
@@ -497,6 +499,14 @@ jobs:
               -keypass "$KEY_PASS" \
               -dname "CN=IFDA Institute of Fashion Design and Art, OU=Student Portal, O=IFDA, L=New Delhi, ST=Delhi, C=IN"
           fi
+
+          # Export ONLY the public X.509 certificate (.pem) for Google Play App Signing / Upload Key Reset
+          keytool -exportcert -rfc \
+            -keystore "$KEYSTORE_PATH" \
+            -alias "$KEY_ALIAS" \
+            -storepass "$STORE_PASS" \
+            -file upload_certificate.pem
+          CERT_SHA1=$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass "$STORE_PASS" | grep -iE "SHA-?1:" | head -n 1 | sed 's/.*SHA-\{0,1\}1:[[:space:]]*//' || true)
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
@@ -533,6 +543,9 @@ jobs:
           AAB_SHA256=$(sha256sum IFDA-Student-App.aab | awk '{print $1}')
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "aab_sha256=$AAB_SHA256" >> "$GITHUB_OUTPUT"
+          echo "cert_sha1=$CERT_SHA1" >> "$GITHUB_OUTPUT"
+          echo "keystore_mode=$KEYSTORE_MODE" >> "$GITHUB_OUTPUT"
+          echo "Signing Certificate SHA-1: $CERT_SHA1"
           echo "Signed Release APK ready (SHA-256: $APK_SHA256)"
           echo "Signed Release AAB ready (SHA-256: $AAB_SHA256)"
 
@@ -548,6 +561,13 @@ jobs:
         with:
           name: IFDA-Student-App-AAB
           path: IFDA-Student-App.aab
+          retention-days: 30
+
+      - name: Upload Public Upload Certificate (.pem) Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IFDA-Upload-Certificate-PEM
+          path: upload_certificate.pem
           retention-days: 30
 
       - name: Upload Payment Server (server.js) Artifact
@@ -566,6 +586,7 @@ jobs:
           body: |
             ## Direct Downloads (Official Signed Release)
             - **Google Play Store App Bundle (`.aab`)**: https://ifda.co.in/IFDA-Student-App.aab
+            - **Play Store Upload Key Public Certificate (`.pem`)**: https://ifda.co.in/upload_certificate.pem
             - **GitHub Mirror Play Store `.aab`**: https://github.com/${{ github.repository }}/releases/latest/download/IFDA-Student-App.aab
             - **Fast Direct Android APK (Recommended for Students)**: https://ifda.co.in/IFDA-Student-App.apk
             - **Official App Download Page (Android + iPhone + PWA)**: https://ifda.co.in/download/
@@ -576,18 +597,21 @@ jobs:
             - **Payment Server (`server.js`)**: https://github.com/${{ github.repository }}/releases/latest/download/server.js
 
             ### Build Security Info
-            - **Build Type**: Hardened Release (`debuggable=false`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB, Zipaligned, Native `FLAG_SECURE` + `onPause` Lecture Auto-Pause)
+            - **Keystore Mode**: `${{ steps.build_apk.outputs.keystore_mode }}`
+            - **Upload Certificate SHA-1**: `${{ steps.build_apk.outputs.cert_sha1 }}`
+            - **Build Type**: Hardened Release (`debuggable=false`, `minSdkVersion=24`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB)
             - **APK SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
             - **AAB SHA-256**: `${{ steps.build_apk.outputs.aab_sha256 }}`
           files: |
             IFDA-Student-App.apk
             IFDA-Student-App.aab
+            upload_certificate.pem
             public/IFDA-iOS-App.mobileconfig
             public/IFDA-6-Month-Fashion-Design-Course-Syllabus.pdf
             server.js
           make_latest: true
 
-      - name: Mirror Signed APK & AAB Directly to ifda.co.in (gh-pages CDN)
+      - name: Mirror Signed APK, AAB & Public Cert Directly to ifda.co.in (gh-pages CDN)
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         run: |
           set -euo pipefail
@@ -596,15 +620,16 @@ jobs:
           git clone --depth 1 --branch gh-pages "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$WORK_DIR"
           cp IFDA-Student-App.apk "$WORK_DIR/IFDA-Student-App.apk"
           cp IFDA-Student-App.aab "$WORK_DIR/IFDA-Student-App.aab"
+          cp upload_certificate.pem "$WORK_DIR/upload_certificate.pem"
           cd "$WORK_DIR"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add IFDA-Student-App.apk IFDA-Student-App.aab
+          git add IFDA-Student-App.apk IFDA-Student-App.aab upload_certificate.pem
           if ! git diff --cached --quiet; then
-            git commit -m "chore: publish latest IFDA-Student-App.apk and .aab (run #${GITHUB_RUN_NUMBER})"
+            git commit -m "chore: publish latest IFDA-Student-App.apk, .aab and .pem (run #${GITHUB_RUN_NUMBER})"
             for attempt in 1 2 3; do
               if git push origin gh-pages; then
-                echo "Published direct APK & AAB to https://ifda.co.in/"
+                echo "Published direct APK, AAB & PEM to https://ifda.co.in/"
                 break
               fi
               echo "Push conflict (attempt $attempt), rebasing onto latest gh-pages..."
@@ -612,12 +637,13 @@ jobs:
               git reset --soft origin/gh-pages
               cp "$GITHUB_WORKSPACE/IFDA-Student-App.apk" "$WORK_DIR/IFDA-Student-App.apk"
               cp "$GITHUB_WORKSPACE/IFDA-Student-App.aab" "$WORK_DIR/IFDA-Student-App.aab"
-              git add IFDA-Student-App.apk IFDA-Student-App.aab
-              git commit -m "chore: publish latest IFDA-Student-App.apk and .aab (run #${GITHUB_RUN_NUMBER})" || true
+              cp "$GITHUB_WORKSPACE/upload_certificate.pem" "$WORK_DIR/upload_certificate.pem"
+              git add IFDA-Student-App.apk IFDA-Student-App.aab upload_certificate.pem
+              git commit -m "chore: publish latest IFDA-Student-App.apk, .aab and .pem (run #${GITHUB_RUN_NUMBER})" || true
               sleep 3
             done
           else
-            echo "IFDA-Student-App.apk and .aab unchanged on gh-pages."
+            echo "IFDA-Student-App.apk, .aab and .pem unchanged on gh-pages."
           fi
 
       - name: Print Direct Download Links in Workflow Summary
@@ -625,7 +651,11 @@ jobs:
           {
             echo "## IFDA Direct Download Links (Signed Release APK & Play Store AAB)"
             echo ""
+            echo "- **Keystore Mode**: ${{ steps.build_apk.outputs.keystore_mode }}"
+            echo "- **Upload Key SHA-1**: \`${{ steps.build_apk.outputs.cert_sha1 }}\`"
+            echo ""
             echo "- **Google Play Store AAB (`ifda.co.in`)**: https://ifda.co.in/IFDA-Student-App.aab"
+            echo "- **Upload Certificate PEM (`ifda.co.in`)**: https://ifda.co.in/upload_certificate.pem"
             echo "- **GitHub Mirror Play Store AAB**: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/IFDA-Student-App.aab"
             echo "- **Fast Direct Android APK (`ifda.co.in`)**: https://ifda.co.in/IFDA-Student-App.apk"
             echo "- **Official App Download Page**: https://ifda.co.in/download/"

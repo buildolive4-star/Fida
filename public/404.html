@@ -41,6 +41,10 @@
           loc.replace(base + '/child-safety/');
           return;
         }
+        if (path.endsWith('/play-key')) {
+          loc.replace(base + '/play-key/');
+          return;
+        }
         loc.replace(base + '/');
       })();
     </script>

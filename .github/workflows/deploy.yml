@@ -71,6 +71,11 @@ jobs:
             else
               rm -f dist/IFDA-Student-App.aab
             fi
+            if git show origin/gh-pages:upload_certificate.pem > dist/upload_certificate.pem 2>/dev/null && [ -s dist/upload_certificate.pem ]; then
+              echo "Preserved existing upload_certificate.pem"
+            else
+              rm -f dist/upload_certificate.pem
+            fi
           fi
 
       - name: Deploy to gh-pages branch
