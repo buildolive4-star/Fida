@@ -228,7 +228,7 @@ jobs:
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
           echo "Patching $MAIN_ACT with FLAG_SECURE, External Chrome Checkout Bridge & WebRTC Camera/Mic"
           cat > "$MAIN_ACT" <<'EOF'
-          package com.ifda.studentapp;
+          package com.ifda.ifda;
 
           import android.Manifest;
           import android.content.Intent;
