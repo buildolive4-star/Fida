@@ -20,11 +20,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Setup Java 17 (for Android Gradle)
+      - name: Setup Java 21 (for Capacitor 8 / Android 16 API 36 Gradle)
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "21"
 
       - name: Install web dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
@@ -41,13 +41,13 @@ jobs:
               ! -name "VID-20261216-WA0005_3eb3f573.mp4" \
               -delete
           fi
-          rm -rf dist/download dist/ios
+          rm -rf dist/download dist/ios dist/play-key dist/privacy-policy dist/delete-account dist/terms dist/support dist/child-safety
         env:
           GITHUB_ACTIONS: "true"
           VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
 
-      - name: Install Capacitor Android tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - name: Install Capacitor 8 Android tooling (Android 16 / API 36)
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
 
       - name: Generate and sync Android project
         run: |
@@ -417,9 +417,11 @@ jobs:
               with open(vars_path, "r", encoding="utf-8") as vf:
                   vtxt = vf.read()
               vtxt = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", vtxt)
+              vtxt = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 36", vtxt)
+              vtxt = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 36", vtxt)
               with open(vars_path, "w", encoding="utf-8") as vf:
                   vf.write(vtxt)
-              print("Updated android/variables.gradle: minSdkVersion = 24")
+              print("Updated android/variables.gradle: minSdkVersion=24, compileSdkVersion=36, targetSdkVersion=36")
 
           gradle_path = "android/app/build.gradle"
           with open(gradle_path, "r", encoding="utf-8") as f:
@@ -432,6 +434,7 @@ jobs:
           txt = re.sub(r"versionCode\s+\d+", f"versionCode {version_code}", txt, count=1)
           txt = re.sub(r'versionName\s+"[^"]+"', f'versionName "{version_name}"', txt, count=1)
           txt = re.sub(r"minSdkVersion\s+[^\r\n]+", "minSdkVersion 24", txt, count=1)
+          txt = re.sub(r"targetSdkVersion\s+[^\r\n]+", "targetSdkVersion 36", txt, count=1)
 
           if "debuggable false" not in txt:
               txt = re.sub(
@@ -443,7 +446,7 @@ jobs:
 
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(txt)
-          print(f"Configured release build: minSdkVersion=24, versionCode={version_code}, versionName={version_name}, debuggable=false")
+          print(f"Configured release build: package=com.ifda.ifda, minSdkVersion=24, targetSdkVersion=36, versionCode={version_code}, versionName={version_name}, debuggable=false")
           PY
 
       - name: Build & Sign Production Release APK & Play Store AAB
@@ -599,7 +602,7 @@ jobs:
             ### Build Security Info
             - **Keystore Mode**: `${{ steps.build_apk.outputs.keystore_mode }}`
             - **Upload Certificate SHA-1**: `${{ steps.build_apk.outputs.cert_sha1 }}`
-            - **Build Type**: Hardened Release (`debuggable=false`, `minSdkVersion=24`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB)
+            - **Build Type**: Hardened Release (`package=com.ifda.ifda`, `debuggable=false`, `minSdkVersion=24`, `targetSdkVersion=36`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB)
             - **APK SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
             - **AAB SHA-256**: `${{ steps.build_apk.outputs.aab_sha256 }}`
           files: |
