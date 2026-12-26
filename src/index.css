@@ -12,17 +12,24 @@
   --color-ifda-ink: #181818;
 }
 
+:root {
+  --ifda-safe-top: env(safe-area-inset-top, 0px);
+  --ifda-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
+    overscroll-behavior-y: none;
   }
 
   body {
     margin: 0;
     background-color: #F6F1F4;
     color: #181818;
+    overscroll-behavior-y: none;
   }
 }
 

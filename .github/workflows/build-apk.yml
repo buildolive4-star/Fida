@@ -42,6 +42,47 @@ jobs:
               -delete
           fi
           rm -rf dist/download dist/ios dist/play-key dist/privacy-policy dist/delete-account dist/terms dist/support dist/child-safety
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+
+          target_dirs = ["dist/src/assets/images", "dist/assets"]
+          saved_bytes = 0
+          optimized_count = 0
+          for root_dir in target_dirs:
+              if not os.path.isdir(root_dir):
+                  continue
+              for r, _, files in os.walk(root_dir):
+                  for fname in files:
+                      ext = os.path.splitext(fname)[1].lower()
+                      if ext not in (".jpg", ".jpeg"):
+                          continue
+                      fpath = os.path.join(r, fname)
+                      orig_size = os.path.getsize(fpath)
+                      if orig_size < 180 * 1024:
+                          continue
+                      try:
+                          with Image.open(fpath) as im:
+                              im = im.convert("RGB")
+                              w, h = im.size
+                              max_dim = 1080
+                              if max(w, h) > max_dim:
+                                  scale = max_dim / float(max(w, h))
+                                  im = im.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
+                              tmp = fpath + ".tmp.jpg"
+                              im.save(tmp, "JPEG", quality=80, optimize=True, progressive=True)
+                          new_size = os.path.getsize(tmp)
+                          if new_size < orig_size:
+                              os.replace(tmp, fpath)
+                              saved_bytes += (orig_size - new_size)
+                              optimized_count += 1
+                          else:
+                              os.remove(tmp)
+                      except Exception as exc:
+                          print(f"Skipped {fpath}: {exc}")
+          print(f"Optimized {optimized_count} JPEG assets in dist/, saved {saved_bytes / (1024*1024):.2f} MB")
+          PY
         env:
           GITHUB_ACTIONS: "true"
           VITE_PAYMENT_SERVER_URL: "https://jaiambey.shop"
@@ -59,7 +100,7 @@ jobs:
         run: |
           python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet pillow
           python3 - <<'PY'
-          import os
+          import os, re
           from PIL import Image, ImageDraw
 
           logo_path = "public/assets/aistudio/IMG-20261127-WA0040_79d5f9af.jpg"
@@ -106,6 +147,14 @@ jobs:
               fg.paste(resized, (offset, offset), resized)
               fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
+              # Android 13-16 Monochrome themed launcher icon (clean white silhouette inside safe zone)
+              mono_src = logo.convert("L").resize((inner, inner), Image.Resampling.LANCZOS)
+              mono_mask = mono_src.point(lambda p: 255 if p > 68 else 0)
+              mono = Image.new("RGBA", (fg_px, fg_px), (0, 0, 0, 0))
+              white_layer = Image.new("RGBA", (inner, inner), (255, 255, 255, 255))
+              mono.paste(white_layer, (offset, offset), mono_mask)
+              mono.save(os.path.join(out_dir, "ic_launcher_monochrome.png"), "PNG")
+
           # Remove any stale Capacitor default vector launcher icons that could override mipmap icons
           for sub in ["drawable", "drawable-v24"]:
               sub_dir = os.path.join(res_root, sub)
@@ -115,7 +164,7 @@ jobs:
                       if os.path.exists(p):
                           os.remove(p)
 
-          # Explicitly enforce Android 8+ adaptive icon XMLs pointing to our IFDA foreground & obsidian background
+          # Explicitly enforce Android 8-16 adaptive + monochrome icon XMLs pointing to IFDA assets
           anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
           os.makedirs(anydpi_dir, exist_ok=True)
           adaptive_xml = (
@@ -123,6 +172,7 @@ jobs:
               '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
               '    <background android:drawable="@color/ic_launcher_background" />\n'
               '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+              '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />\n'
               '</adaptive-icon>\n'
           )
           with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
@@ -162,7 +212,47 @@ jobs:
                       badge = logo.resize((badge_size, badge_size), Image.Resampling.LANCZOS)
                       canvas.paste(badge, ((w - badge_size) // 2, (h - badge_size) // 2), badge)
                       canvas.convert("RGB").save(sp_path, "PNG")
-          print("Applied IFDA launcher icons, IFDA app name, and splash screens successfully.")
+          # Dark obsidian launch theme (eliminates white cold-start flash on Android 7-16)
+          styles_path = os.path.join(values_dir, "styles.xml")
+          if os.path.exists(styles_path):
+              with open(styles_path, "r", encoding="utf-8") as stf:
+                  st_xml = stf.read()
+              if 'android:windowBackground' not in st_xml and 'name="AppTheme.NoActionBarLaunch"' in st_xml:
+                  st_xml = re.sub(
+                      r'(<style\s+name="AppTheme\.NoActionBarLaunch"[^>]*>)',
+                      r'\1\n        <item name="android:windowBackground">@color/ic_launcher_background</item>\n        <item name="android:statusBarColor">@color/ic_launcher_background</item>\n        <item name="android:navigationBarColor">@color/ic_launcher_background</item>',
+                      st_xml,
+                      count=1,
+                  )
+                  with open(styles_path, "w", encoding="utf-8") as stf:
+                      stf.write(st_xml)
+
+          v31_dir = os.path.join(res_root, "values-v31")
+          os.makedirs(v31_dir, exist_ok=True)
+          with open(os.path.join(v31_dir, "styles.xml"), "w", encoding="utf-8") as v31f:
+              v31f.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n'
+                  '        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>\n'
+                  '        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>\n'
+                  '        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>\n'
+                  '        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>\n'
+                  '    </style>\n'
+                  '</resources>\n'
+              )
+
+          # Keep dynamic launcher/splash/security resources safe when R8 shrinkResources runs
+          raw_dir = os.path.join(res_root, "raw")
+          os.makedirs(raw_dir, exist_ok=True)
+          with open(os.path.join(raw_dir, "keep.xml"), "w", encoding="utf-8") as kf:
+              kf.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+                  '    tools:keep="@mipmap/ic_launcher*,@drawable/splash*,@color/ic_launcher_background,@xml/network_security_config" />\n'
+              )
+
+          print("Applied IFDA adaptive/monochrome icons, dark launch theme, keep.xml, and splash screens successfully.")
           PY
 
       - name: Enable Native Android Security (FLAG_SECURE), External Chrome Checkout & Live Camera/Mic Permissions
@@ -218,11 +308,35 @@ jobs:
           elif 'android:allowBackup=' not in xml:
               xml = xml.replace('<application', '<application\n        android:allowBackup="false"', 1)
 
-          xml = xml.replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="false"')
+          if 'android:usesCleartextTraffic="true"' in xml:
+              xml = xml.replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="false"', 1)
+          elif 'android:usesCleartextTraffic=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="false"', 1)
+
+          if 'android:hardwareAccelerated=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:hardwareAccelerated="true"', 1)
+
+          if 'android:networkSecurityConfig=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:networkSecurityConfig="@xml/network_security_config"', 1)
 
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
-          print("Patched AndroidManifest.xml with CAMERA, Chrome query, allowBackup=false, and ifda:// deep-link filter.")
+
+          import os
+          xml_dir = "android/app/src/main/res/xml"
+          os.makedirs(xml_dir, exist_ok=True)
+          with open(os.path.join(xml_dir, "network_security_config.xml"), "w", encoding="utf-8") as nscf:
+              nscf.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<network-security-config>\n'
+                  '    <base-config cleartextTrafficPermitted="false">\n'
+                  '        <trust-anchors>\n'
+                  '            <certificates src="system" />\n'
+                  '        </trust-anchors>\n'
+                  '    </base-config>\n'
+                  '</network-security-config>\n'
+              )
+          print("Patched AndroidManifest.xml with CAMERA, Chrome query, allowBackup=false, HTTPS network_security_config, hardwareAccelerated=true, and ifda:// deep-link filter.")
           PY
 
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
@@ -257,6 +371,10 @@ jobs:
                   if (url == null || url.isEmpty()) return;
                   try {
                       Uri uri = Uri.parse(url);
+                      String scheme = uri.getScheme();
+                      if (scheme == null || !"https".equalsIgnoreCase(scheme)) {
+                          return;
+                      }
                       Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
                       chromeIntent.setPackage("com.android.chrome");
                       chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -444,9 +562,77 @@ jobs:
                   count=1,
               )
 
+          # Enable R8 code shrinking & resource shrinking with safe ProGuard keep rules
+          if re.search(r"minifyEnabled\s+false", txt):
+              txt = re.sub(r"minifyEnabled\s+false", "minifyEnabled true", txt, count=1)
+          elif "minifyEnabled true" not in txt:
+              txt = re.sub(
+                  r"(release\s*\{)",
+                  r"\1\n            minifyEnabled true",
+                  txt,
+                  count=1,
+              )
+
+          if re.search(r"shrinkResources\s+false", txt):
+              txt = re.sub(r"shrinkResources\s+false", "shrinkResources true", txt, count=1)
+          elif "shrinkResources true" not in txt:
+              txt = re.sub(
+                  r"(release\s*\{)",
+                  r"\1\n            shrinkResources true",
+                  txt,
+                  count=1,
+              )
+
+          txt = txt.replace("proguard-android.txt", "proguard-android-optimize.txt")
+
+          # Add Android App Bundle splits so Play Store delivers smallest APK per student phone
+          if "bundle {" not in txt and "bundle{" not in txt:
+              bundle_cfg = (
+                  "\n    bundle {\n"
+                  "        language {\n"
+                  "            enableSplit = true\n"
+                  "        }\n"
+                  "        density {\n"
+                  "            enableSplit = true\n"
+                  "        }\n"
+                  "        abi {\n"
+                  "            enableSplit = true\n"
+                  "        }\n"
+                  "    }\n"
+              )
+              txt = re.sub(r"(android\s*\{)", r"\1" + bundle_cfg, txt, count=1)
+
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(txt)
-          print(f"Configured release build: package=com.ifda.ifda, minSdkVersion=24, targetSdkVersion=36, versionCode={version_code}, versionName={version_name}, debuggable=false")
+
+          # Bulletproof R8/ProGuard keep rules for Capacitor 8 & IFDA JavascriptInterface bridge
+          proguard_path = "android/app/proguard-rules.pro"
+          proguard_rules = (
+              "\n# --- IFDA Production R8 Keep Rules (Capacitor 8 + Play Store) ---\n"
+              "-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, SourceFile, LineNumberTable\n"
+              "-renamesourcefileattribute SourceFile\n"
+              "-keep @interface com.getcapacitor.** { *; }\n"
+              "-keep class com.getcapacitor.** { *; }\n"
+              "-keep class com.ifda.ifda.** { *; }\n"
+              "-keepclassmembers class * {\n"
+              "    @android.webkit.JavascriptInterface <methods>;\n"
+              "}\n"
+              "-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }\n"
+              "-keepclassmembers class * {\n"
+              "    @com.getcapacitor.PluginMethod public *;\n"
+              "}\n"
+              "-dontwarn com.google.errorprone.annotations.**\n"
+              "-dontwarn javax.annotation.**\n"
+          )
+          existing_pro = ""
+          if os.path.exists(proguard_path):
+              with open(proguard_path, "r", encoding="utf-8") as pf:
+                  existing_pro = pf.read()
+          if "IFDA Production R8 Keep Rules" not in existing_pro:
+              with open(proguard_path, "w", encoding="utf-8") as pf:
+                  pf.write(existing_pro + proguard_rules)
+
+          print(f"Configured hardened release build: package=com.ifda.ifda, minSdkVersion=24, targetSdkVersion=36, R8=on, shrinkResources=on, bundleSplits=on, versionCode={version_code}, versionName={version_name}")
           PY
 
       - name: Build & Sign Production Release APK & Play Store AAB
@@ -544,13 +730,19 @@ jobs:
 
           APK_SHA256=$(sha256sum IFDA-Student-App.apk | awk '{print $1}')
           AAB_SHA256=$(sha256sum IFDA-Student-App.aab | awk '{print $1}')
+          APK_SIZE_MB=$(awk -v b="$(stat -c%s IFDA-Student-App.apk)" 'BEGIN { printf "%.2f", b/1048576 }')
+          AAB_SIZE_MB=$(awk -v b="$(stat -c%s IFDA-Student-App.aab)" 'BEGIN { printf "%.2f", b/1048576 }')
+          HAS_MAP=$(unzip -l IFDA-Student-App.aab | grep -q "proguard.map" && echo "Included (Play Store R8 Deobfuscation Ready)" || echo "Not present")
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "aab_sha256=$AAB_SHA256" >> "$GITHUB_OUTPUT"
+          echo "apk_size_mb=$APK_SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "aab_size_mb=$AAB_SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "proguard_map=$HAS_MAP" >> "$GITHUB_OUTPUT"
           echo "cert_sha1=$CERT_SHA1" >> "$GITHUB_OUTPUT"
           echo "keystore_mode=$KEYSTORE_MODE" >> "$GITHUB_OUTPUT"
           echo "Signing Certificate SHA-1: $CERT_SHA1"
-          echo "Signed Release APK ready (SHA-256: $APK_SHA256)"
-          echo "Signed Release AAB ready (SHA-256: $AAB_SHA256)"
+          echo "Signed Release APK ready: ${APK_SIZE_MB} MB (SHA-256: $APK_SHA256)"
+          echo "Signed Release AAB ready: ${AAB_SIZE_MB} MB | ProGuard Map: $HAS_MAP (SHA-256: $AAB_SHA256)"
 
       - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
@@ -656,6 +848,10 @@ jobs:
             echo ""
             echo "- **Keystore Mode**: ${{ steps.build_apk.outputs.keystore_mode }}"
             echo "- **Upload Key SHA-1**: \`${{ steps.build_apk.outputs.cert_sha1 }}\`"
+            echo "- **Final AAB Size**: \`${{ steps.build_apk.outputs.aab_size_mb }} MB\` (R8 + Resource Shrinking + Image Optimization)"
+            echo "- **Final APK Size**: \`${{ steps.build_apk.outputs.apk_size_mb }} MB\`"
+            echo "- **R8 Deobfuscation Map**: ${{ steps.build_apk.outputs.proguard_map }}"
+            echo "- **Package / SDKs**: \`com.ifda.ifda\` · \`minSdk=24\` · \`targetSdk=36\` (Android 16)"
             echo ""
             echo "- **Google Play Store AAB (`ifda.co.in`)**: https://ifda.co.in/IFDA-Student-App.aab"
             echo "- **Upload Certificate PEM (`ifda.co.in`)**: https://ifda.co.in/upload_certificate.pem"

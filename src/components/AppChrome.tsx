@@ -144,7 +144,7 @@ export const MainHeader: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-black/[0.06] shadow-[0_2px_10px_rgba(165,0,80,0.04)] no-print">
+    <header className="sticky top-0 z-30 bg-white border-b border-black/[0.06] shadow-[0_2px_10px_rgba(165,0,80,0.04)] no-print pt-[var(--ifda-safe-top)]">
       <div className="px-3 sm:px-5 h-[68px] sm:h-[76px] flex items-center justify-between gap-2">
         {/* Left: Hamburger + Brand (5-tap IFDA opens Admin Panel) */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -286,7 +286,7 @@ export const BottomNavBar: React.FC = () => {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="sticky bottom-0 left-0 right-0 z-30 bg-white border-t border-black/[0.08] shadow-[0_-4px_16px_rgba(24,24,24,0.06)] no-print"
+      className="sticky bottom-0 left-0 right-0 z-30 bg-white border-t border-black/[0.08] shadow-[0_-4px_16px_rgba(24,24,24,0.06)] no-print pb-[var(--ifda-safe-bottom)]"
     >
       <div className="grid grid-cols-6 h-[62px]">
         {BOTTOM_TABS.map((tab) => {
