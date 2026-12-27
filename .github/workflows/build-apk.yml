@@ -342,7 +342,7 @@ jobs:
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
           echo "Patching $MAIN_ACT with FLAG_SECURE, External Chrome Checkout Bridge & WebRTC Camera/Mic"
           cat > "$MAIN_ACT" <<'EOF'
-          package com.ifda.ifda;
+          package com.ifda.myifda1;
 
           import android.Manifest;
           import android.content.Intent;
@@ -613,7 +613,7 @@ jobs:
               "-renamesourcefileattribute SourceFile\n"
               "-keep @interface com.getcapacitor.** { *; }\n"
               "-keep class com.getcapacitor.** { *; }\n"
-              "-keep class com.ifda.ifda.** { *; }\n"
+              "-keep class com.ifda.myifda1.** { *; }\n"
               "-keepclassmembers class * {\n"
               "    @android.webkit.JavascriptInterface <methods>;\n"
               "}\n"
@@ -632,7 +632,7 @@ jobs:
               with open(proguard_path, "w", encoding="utf-8") as pf:
                   pf.write(existing_pro + proguard_rules)
 
-          print(f"Configured hardened release build: package=com.ifda.ifda, minSdkVersion=24, targetSdkVersion=36, R8=on, shrinkResources=on, bundleSplits=on, versionCode={version_code}, versionName={version_name}")
+          print(f"Configured hardened release build: package=com.ifda.myifda1, minSdkVersion=24, targetSdkVersion=36, R8=on, shrinkResources=on, bundleSplits=on, versionCode={version_code}, versionName={version_name}")
           PY
 
       - name: Build & Sign Production Release APK & Play Store AAB
@@ -794,7 +794,7 @@ jobs:
             ### Build Security Info
             - **Keystore Mode**: `${{ steps.build_apk.outputs.keystore_mode }}`
             - **Upload Certificate SHA-1**: `${{ steps.build_apk.outputs.cert_sha1 }}`
-            - **Build Type**: Hardened Release (`package=com.ifda.ifda`, `debuggable=false`, `minSdkVersion=24`, `targetSdkVersion=36`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB)
+            - **Build Type**: Hardened Release (`package=com.ifda.myifda1`, `debuggable=false`, `minSdkVersion=24`, `targetSdkVersion=36`, RSA-2048 APK Signature Scheme v1 + v2 + v3 & JAR-Signed Play Store AAB)
             - **APK SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
             - **AAB SHA-256**: `${{ steps.build_apk.outputs.aab_sha256 }}`
           files: |
@@ -851,7 +851,7 @@ jobs:
             echo "- **Final AAB Size**: \`${{ steps.build_apk.outputs.aab_size_mb }} MB\` (R8 + Resource Shrinking + Image Optimization)"
             echo "- **Final APK Size**: \`${{ steps.build_apk.outputs.apk_size_mb }} MB\`"
             echo "- **R8 Deobfuscation Map**: ${{ steps.build_apk.outputs.proguard_map }}"
-            echo "- **Package / SDKs**: \`com.ifda.ifda\` · \`minSdk=24\` · \`targetSdk=36\` (Android 16)"
+            echo "- **Package / SDKs**: \`com.ifda.myifda1\` · \`minSdk=24\` · \`targetSdk=36\` (Android 16)"
             echo ""
             echo "- **Google Play Store AAB (`ifda.co.in`)**: https://ifda.co.in/IFDA-Student-App.aab"
             echo "- **Upload Certificate PEM (`ifda.co.in`)**: https://ifda.co.in/upload_certificate.pem"
