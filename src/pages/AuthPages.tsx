@@ -265,7 +265,9 @@ export const LoginPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsEnable, setNeedsEnable] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSentTo, setResetSentTo] = useState('');
   const tapTimesRef = useRef<number[]>([]);
 
   const handleBrandTap = () => {
@@ -282,7 +284,7 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError('');
     setNeedsEnable(false);
-    setResetSent(false);
+    setResetSentTo('');
     setBusy(true);
     const res = await loginWithEmail(email, password);
     setBusy(false);
@@ -292,18 +294,22 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleForgotPassword = async () => {
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError('');
-    setResetSent(false);
-    if (!email.trim() || !email.includes('@')) {
-      setError('Enter your registered email address above, then tap Forgot Password.');
+    setNeedsEnable(false);
+    setResetSentTo('');
+    const target = resetEmail.trim().toLowerCase();
+    if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      setError('Please enter your registered student email address.');
       return;
     }
     setBusy(true);
-    const res = await resetPasswordByEmail(email);
+    const res = await resetPasswordByEmail(target);
     setBusy(false);
     if (res.ok) {
-      setResetSent(true);
+      setResetSentTo(target);
+      setEmail(target);
     } else {
       setError(res.error || 'Could not send reset link.');
       if (res.needsProviderEnable) setNeedsEnable(true);
@@ -331,131 +337,198 @@ export const LoginPage: React.FC = () => {
       </div>
 
       <div className="flex-1 px-5 py-6 max-w-md mx-auto w-full">
-        <h1 className="text-2xl font-bold text-[#181818]">Student Sign In</h1>
-        <p className="text-sm text-[#666] mt-1">
-          Sign in directly inside the app with your email &amp; password — no external browser
-          required.
-        </p>
+        {forgotMode ? (
+          <div>
+            <h1 className="text-2xl font-bold text-[#181818]">Reset Student Password</h1>
+            <p className="text-sm text-[#666] mt-1">
+              Enter your registered email address and we&rsquo;ll send a secure password reset link.
+            </p>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
+            <form onSubmit={handleForgotPasswordSubmit} className="mt-5 space-y-4">
+              {error && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
 
-          {needsEnable && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
-              <p className="font-bold">One-Time Firebase Admin Setup Needed</p>
-              <p>
-                Open Firebase Console → Authentication → Sign-in method → enable{' '}
-                <span className="font-semibold">Email/Password</span> → Save.
-              </p>
-              <a
-                href={FIREBASE_AUTH_PROVIDERS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[#A50050] font-semibold underline"
+              {resetSentTo && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1.5">
+                  <p className="font-bold">Password reset link sent to {resetSentTo}</p>
+                  <p className="leading-relaxed">
+                    Check both your <strong>Inbox</strong> and <strong>Spam / Junk</strong> folder
+                    (look for an email from{' '}
+                    <span className="font-mono text-[11px]">noreply@gen-lang-client-0723952664.firebaseapp.com</span>
+                    ). Open the link, set a new password (min 6 characters), then return here to sign
+                    in.
+                  </p>
+                  <p className="text-[11px] text-emerald-800/90">
+                    Didn&rsquo;t receive it within 2 minutes? Verify your registered email spelling
+                    with IFDA Admin or try resending below.
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1.5">
+                  Registered Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="Enter your registered email"
+                    required
+                    autoComplete="email"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
               >
-                Open Firebase Sign-in Providers
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          )}
+                <span>{busy ? 'Sending Reset Link...' : 'Send Password Reset Link'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
 
-          {resetSent && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
-              Password reset link sent to {email}. Check your inbox.
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1.5">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email address"
-                required
-                autoComplete="email"
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1.5">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type={showPass ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                required
-                minLength={6}
-                autoComplete="current-password"
-                className="w-full pl-10 pr-11 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
-              />
               <button
                 type="button"
-                onClick={() => setShowPass(!showPass)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] p-1"
-                aria-label="Toggle password visibility"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError('');
+                  setResetSentTo('');
+                }}
+                className="w-full py-2.5 rounded-xl border border-black/10 text-xs font-semibold text-[#444] hover:bg-[#FAF7F9] transition"
               >
-                {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                Back to Student Sign In
+              </button>
+            </form>
+          </div>
+        ) : (
+          <>
+            <h1 className="text-2xl font-bold text-[#181818]">Student Sign In</h1>
+            <p className="text-sm text-[#666] mt-1">
+              Sign in directly inside the app with your email &amp; password — no external browser
+              required.
+            </p>
+
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              {error && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {needsEnable && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <p className="font-bold">One-Time Firebase Admin Setup Needed</p>
+                  <p>
+                    Open Firebase Console → Authentication → Sign-in method → enable{' '}
+                    <span className="font-semibold">Email/Password</span> → Save.
+                  </p>
+                  <a
+                    href={FIREBASE_AUTH_PROVIDERS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[#A50050] font-semibold underline"
+                  >
+                    Open Firebase Sign-in Providers
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    required
+                    autoComplete="email"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1.5">Password</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    required
+                    minLength={6}
+                    autoComplete="current-password"
+                    className="w-full pl-10 pr-11 py-3 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050] focus:ring-2 focus:ring-[#A50050]/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] p-1"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setResetEmail(email.trim());
+                    setError('');
+                    setResetSentTo('');
+                    setForgotMode(true);
+                  }}
+                  className="text-xs font-semibold text-[#A50050] hover:underline"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+              >
+                <span>{busy ? 'Signing in...' : 'Sign In to Student App'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+
+            <div className="mt-6 text-center text-sm text-[#555]">
+              New to IFDA?{' '}
+              <button
+                type="button"
+                onClick={() => navigate('register')}
+                className="font-semibold text-[#A50050] hover:underline"
+              >
+                Create Student Account
               </button>
             </div>
-          </div>
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleForgotPassword()}
-              className="text-xs font-semibold text-[#A50050] hover:underline"
-            >
-              Forgot Password?
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full py-3.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-[#A50050]/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
-          >
-            <span>{busy ? 'Signing in...' : 'Sign In to Student App'}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
-
-        <div className="mt-6 text-center text-sm text-[#555]">
-          New to IFDA?{' '}
-          <button
-            type="button"
-            onClick={() => navigate('register')}
-            className="font-semibold text-[#A50050] hover:underline"
-          >
-            Create Student Account
-          </button>
-        </div>
-
-        <div className="mt-6 pt-5 border-t border-black/[0.06] space-y-3 text-center">
-          <PWAInstallButton variant="drawer" />
-          <button
-            type="button"
-            onClick={() => navigate(adminRole !== 'none' ? 'admin-dashboard' : 'admin-gate')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF7F9] hover:bg-[#F9E4EF] border border-black/10 text-xs font-semibold text-[#444] hover:text-[#A50050] transition"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#A50050]" />
-            <span>{adminRole !== 'none' ? 'Open Admin Panel' : 'Admin / Co-Admin Login'}</span>
-          </button>
-        </div>
+            <div className="mt-6 pt-5 border-t border-black/[0.06] text-center">
+              <PWAInstallButton variant="drawer" />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

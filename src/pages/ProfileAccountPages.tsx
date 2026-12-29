@@ -10,11 +10,16 @@ import {
   CreditCard,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   FileCheck,
   Headphones,
   Image as ImageIcon,
+  KeyRound,
+  Lock,
   LogIn,
   LogOut,
+  Mail,
   Plus,
   Settings,
   ShieldCheck,
@@ -1018,7 +1023,66 @@ export const FashionPortfolioPage: React.FC = () => {
    SCREEN 30: SETTINGS PAGE
 ============================================================ */
 export const SettingsPage: React.FC = () => {
-  const { settings, updateSettings, showToast } = useApp();
+  const {
+    settings,
+    updateSettings,
+    showToast,
+    firebaseUser,
+    changeOwnPassword,
+    resetPasswordByEmail,
+  } = useApp();
+  const [currentPass, setCurrentPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [showPassFields, setShowPassFields] = useState(false);
+  const [passBusy, setPassBusy] = useState(false);
+  const [passError, setPassError] = useState('');
+  const [passSuccess, setPassSuccess] = useState('');
+
+  const canManageEmailPassword = Boolean(
+    firebaseUser?.email && !firebaseUser.email.endsWith('@coadmin.ifda.internal')
+  );
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassError('');
+    setPassSuccess('');
+    if (newPass.length < 6) {
+      setPassError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      setPassError('New password and confirm password do not match.');
+      return;
+    }
+    setPassBusy(true);
+    const res = await changeOwnPassword(currentPass, newPass);
+    setPassBusy(false);
+    if (res.ok) {
+      setCurrentPass('');
+      setNewPass('');
+      setConfirmPass('');
+      setPassSuccess('Your account password has been updated.');
+    } else {
+      setPassError(res.error || 'Could not update password.');
+    }
+  };
+
+  const handleSendSelfReset = async () => {
+    if (!firebaseUser?.email) return;
+    setPassError('');
+    setPassSuccess('');
+    setPassBusy(true);
+    const res = await resetPasswordByEmail(firebaseUser.email);
+    setPassBusy(false);
+    if (res.ok) {
+      setPassSuccess(
+        `Password reset link sent to ${firebaseUser.email}. Check both Inbox and Spam/Junk folder.`
+      );
+    } else {
+      setPassError(res.error || 'Could not send password reset email.');
+    }
+  };
 
   const ToggleRow: React.FC<{
     label: string;
@@ -1100,6 +1164,100 @@ export const SettingsPage: React.FC = () => {
             <option value="720p Data Saver">720p Data Saver</option>
           </select>
         </div>
+
+        {canManageEmailPassword && (
+          <div className="bg-white rounded-2xl p-4 border border-black/[0.06] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#A50050]" />
+                <div>
+                  <h2 className="text-sm font-bold text-[#181818]">Account Password &amp; Security</h2>
+                  <p className="text-[11px] text-[#666]">{firebaseUser?.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPassFields(!showPassFields)}
+                className="text-xs font-semibold text-[#666] hover:text-[#181818] inline-flex items-center gap-1"
+              >
+                {showPassFields ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{showPassFields ? 'Hide' : 'Show'}</span>
+              </button>
+            </div>
+
+            {passError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {passError}
+              </div>
+            )}
+            {passSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                {passSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handlePasswordChange} className="space-y-2.5">
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A50050] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassFields ? 'text' : 'password'}
+                  value={currentPass}
+                  onChange={(e) => setCurrentPass(e.target.value)}
+                  placeholder="Current password"
+                  required
+                  minLength={6}
+                  autoComplete="current-password"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A50050] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassFields ? 'text' : 'password'}
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  placeholder="New password (min 6 characters)"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A50050] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassFields ? 'text' : 'password'}
+                  value={confirmPass}
+                  onChange={(e) => setConfirmPass(e.target.value)}
+                  placeholder="Confirm new password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={passBusy}
+                className="w-full py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-xs font-semibold transition"
+              >
+                {passBusy ? 'Updating Password...' : 'Update Password'}
+              </button>
+            </form>
+
+            <div className="pt-2 border-t border-black/[0.06]">
+              <button
+                type="button"
+                disabled={passBusy}
+                onClick={() => void handleSendSelfReset()}
+                className="w-full py-2.5 rounded-xl bg-[#FAF7F9] hover:bg-[#F9E4EF] border border-black/10 text-xs font-semibold text-[#181818] flex items-center justify-center gap-1.5 transition"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#A50050]" />
+                <span>Forgot Current Password? Send Email Reset Link</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

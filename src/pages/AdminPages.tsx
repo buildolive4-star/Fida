@@ -23,6 +23,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  Mail,
   Plus,
   Radio,
   RefreshCw,
@@ -43,7 +44,14 @@ import {
 import { useApp } from '../context/AppContext';
 import { ASSETS, HERO_SLIDES } from '../data/mockData';
 import { SIX_MONTH_CURRICULUM, SIX_MONTH_SYLLABUS_PDF_PATH } from '../data/sixMonthCurriculum';
-import { auth, FIREBASE_AUTH_PROVIDERS_URL, MAIN_ADMIN_EMAIL, makeSafeDocId } from '../firebase';
+import {
+  auth,
+  FIREBASE_AUTH_PROVIDERS_URL,
+  FIREBASE_AUTH_SETTINGS_URL,
+  FIREBASE_AUTH_USERS_URL,
+  MAIN_ADMIN_EMAIL,
+  makeSafeDocId,
+} from '../firebase';
 import {
   ChalkboardCategory,
   ChalkboardVideoItem,
@@ -105,13 +113,7 @@ export const AdminGatePage: React.FC = () => {
   const [mainPass, setMainPass] = useState('');
   const [mainConfirmPass, setMainConfirmPass] = useState('');
   const [showMainPass, setShowMainPass] = useState(false);
-  const [mainFirstTime, setMainFirstTime] = useState(() => {
-    try {
-      return localStorage.getItem('ifda_main_admin_setup_done') !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [mainFirstTime, setMainFirstTime] = useState(false);
   const [coName, setCoName] = useState('');
   const [coPass, setCoPass] = useState('');
   const [showCoPass, setShowCoPass] = useState(false);
@@ -176,7 +178,7 @@ export const AdminGatePage: React.FC = () => {
     if (!res.ok) {
       setError(res.error || 'Main Admin sign-in failed.');
       if (res.needsProviderEnable) setNeedsEnable(true);
-      if (mainFirstTime && res.error?.includes('pehle se ban chuka hai')) {
+      if (mainFirstTime && res.error?.includes('pehle se bana hua hai')) {
         setMainFirstTime(false);
         setMainConfirmPass('');
       }
@@ -187,10 +189,13 @@ export const AdminGatePage: React.FC = () => {
     setError('');
     setInfoMsg('');
     setBusy(true);
-    const ok = await loginAsMainAdminWithGoogle();
+    const res = await loginAsMainAdminWithGoogle();
     setBusy(false);
-    if (!ok) {
-      setError('Google popup did not complete. Please use Main Admin Password login inside the app.');
+    if (!res.ok) {
+      setError(
+        res.error ||
+          'Google sign-in did not complete. Tap "Send Password Setup / Reset Link" below to sign in with password inside the app.'
+      );
     }
   };
 
@@ -201,7 +206,9 @@ export const AdminGatePage: React.FC = () => {
     const res = await resetPasswordByEmail(MAIN_ADMIN_EMAIL);
     setBusy(false);
     if (res.ok) {
-      setInfoMsg(`Password reset link sent to ${MAIN_ADMIN_EMAIL}.`);
+      setInfoMsg(
+        `Password setup / reset link sent to ${MAIN_ADMIN_EMAIL}. Check both Inbox & Spam/Junk folder (sender: noreply@gen-lang-client-0723952664.firebaseapp.com), set your password via the link, then sign in right here.`
+      );
     } else {
       setError(res.error || 'Could not send reset email.');
       if (res.needsProviderEnable) setNeedsEnable(true);
@@ -410,26 +417,39 @@ export const AdminGatePage: React.FC = () => {
                 : 'Sign In as Main Admin'}
             </button>
 
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMainFirstTime(!mainFirstTime);
-                  setMainConfirmPass('');
-                  setError('');
-                }}
-                className="font-semibold text-[#A50050] hover:underline"
-              >
-                {mainFirstTime ? 'Already set password? Sign In' : 'First time? Set Password'}
-              </button>
+            <div className="pt-2 space-y-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleMainReset()}
-                className="text-[#555] hover:text-[#181818] font-medium"
+                className="w-full py-2.5 rounded-xl border border-[#A50050]/25 bg-[#FFF6FA] hover:bg-[#F9E4EF] text-xs font-semibold text-[#A50050] flex items-center justify-center gap-1.5 transition"
               >
-                Forgot Password?
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send Password Setup / Reset Link to {MAIN_ADMIN_EMAIL}</span>
               </button>
+
+              <div className="flex items-center justify-between text-[11px] pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMainFirstTime(!mainFirstTime);
+                    setMainConfirmPass('');
+                    setError('');
+                  }}
+                  className="font-semibold text-[#555] hover:text-[#A50050] hover:underline"
+                >
+                  {mainFirstTime ? 'Already have account? Sign In' : 'Brand new account? First-Time Setup'}
+                </button>
+                <a
+                  href={FIREBASE_AUTH_SETTINGS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#666] hover:text-[#181818] inline-flex items-center gap-1"
+                >
+                  <span>Auth Domains</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
             </div>
 
             <div className="pt-3 border-t border-black/[0.06] space-y-1.5 text-center">
@@ -442,7 +462,7 @@ export const AdminGatePage: React.FC = () => {
                 Sign in with Google ({MAIN_ADMIN_EMAIL})
               </button>
               <p className="text-[10.5px] text-[#666]">
-                Chrome/Web browser mein Google Sign-In use karein · Mobile App mein Password login ya Forgot Password se naya password set karein.
+                Mobile App &amp; ifda.co.in par Password login best kaam karta hai. Agar pehle Google se login kiya tha toh upar &ldquo;Send Password Setup / Reset Link&rdquo; tap karke password set karein.
               </p>
             </div>
           </form>
@@ -899,6 +919,7 @@ export const AdminDashboardPage: React.FC = () => {
     sendBroadcastNotification,
     saveInstituteConfig,
     resetStudentDeviceSession,
+    resetPasswordByEmail,
     showToast,
   } = useApp();
 
@@ -947,6 +968,13 @@ export const AdminDashboardPage: React.FC = () => {
   const [cDayLessonsDraft, setCDayLessonsDraft] = useState<CourseLesson[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
   const [resettingStudentUid, setResettingStudentUid] = useState<string | null>(null);
+  const [sendingResetEmailKey, setSendingResetEmailKey] = useState<string | null>(null);
+  const [sentResetEmails, setSentResetEmails] = useState<Record<string, boolean>>({});
+  const [manualResetEmail, setManualResetEmail] = useState('');
+  const [manualResetBusy, setManualResetBusy] = useState(false);
+  const [manualResetStatus, setManualResetStatus] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
   // Lesson editor inside Course form
   const [lessonCourseId, setLessonCourseId] = useState<string | null>(null);
   const [lDayNum, setLDayNum] = useState('1');
@@ -5321,6 +5349,94 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              <div className="bg-white rounded-xl border border-black/[0.08] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#181818] flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4 text-[#A50050]" />
+                      <span>Send Student Password Reset Link</span>
+                    </h2>
+                    <p className="text-[11px] text-[#666] mt-0.5">
+                      Send a direct password reset email to any registered student account — or use
+                      the button next to any student below.
+                    </p>
+                  </div>
+                  <a
+                    href={FIREBASE_AUTH_USERS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A50050] hover:underline"
+                  >
+                    <span>Verify Users in Firebase Auth</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setManualResetStatus(null);
+                    const target = manualResetEmail.trim().toLowerCase();
+                    if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+                      setManualResetStatus({
+                        ok: false,
+                        text: 'Please enter a valid student email address.',
+                      });
+                      return;
+                    }
+                    setManualResetBusy(true);
+                    const res = await resetPasswordByEmail(target);
+                    setManualResetBusy(false);
+                    if (res.ok) {
+                      setSentResetEmails((prev) => ({ ...prev, [target]: true }));
+                      setManualResetStatus({
+                        ok: true,
+                        text: `Reset link sent to ${target}. Ask the student to check both Inbox AND Spam/Junk folder (from noreply@gen-lang-client-0723952664.firebaseapp.com).`,
+                      });
+                      setManualResetEmail('');
+                    } else {
+                      setManualResetStatus({
+                        ok: false,
+                        text: res.error || 'Could not send reset email.',
+                      });
+                    }
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <div className="relative flex-1">
+                    <Mail className="w-4 h-4 text-[#A50050] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      value={manualResetEmail}
+                      onChange={(e) => setManualResetEmail(e.target.value)}
+                      placeholder="Enter student registered email (e.g. student@gmail.com)"
+                      required
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#A50050]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={manualResetBusy}
+                    className="px-4 py-2.5 rounded-xl bg-[#A50050] hover:bg-[#840040] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{manualResetBusy ? 'Sending...' : 'Send Reset Link'}</span>
+                  </button>
+                </form>
+
+                {manualResetStatus && (
+                  <div
+                    className={`p-3 rounded-xl text-xs font-medium border ${
+                      manualResetStatus.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                    }`}
+                  >
+                    {manualResetStatus.text}
+                  </div>
+                )}
+              </div>
+
               <div className="relative">
                 <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -5333,7 +5449,7 @@ export const AdminDashboardPage: React.FC = () => {
 
               <div className="bg-white rounded-xl border border-black/[0.08] overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-black/[0.06]">
-                  <h2 className="text-sm font-bold">Student Accounts &amp; Active Sessions</h2>
+                  <h2 className="text-sm font-bold">Student Accounts, Password Reset &amp; Active Sessions</h2>
                 </div>
                 {(() => {
                   const q = studentSearch.trim().toLowerCase();
@@ -5360,6 +5476,11 @@ export const AdminDashboardPage: React.FC = () => {
                       {filtered.map((stu) => {
                         const isLocked = Boolean(stu.activeSessionId);
                         const isResetting = resettingStudentUid === stu.uid;
+                        const stuEmailKey = (stu.email || '').trim().toLowerCase();
+                        const isSendingReset = Boolean(
+                          stuEmailKey && sendingResetEmailKey === stuEmailKey
+                        );
+                        const hasSentReset = Boolean(stuEmailKey && sentResetEmails[stuEmailKey]);
                         return (
                           <div
                             key={stu.uid || stu.email}
@@ -5401,7 +5522,44 @@ export const AdminDashboardPage: React.FC = () => {
                               </p>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {stuEmailKey && (
+                                <button
+                                  type="button"
+                                  disabled={isSendingReset}
+                                  onClick={async () => {
+                                    setSendingResetEmailKey(stuEmailKey);
+                                    try {
+                                      const res = await resetPasswordByEmail(stuEmailKey);
+                                      if (res.ok) {
+                                        setSentResetEmails((prev) => ({
+                                          ...prev,
+                                          [stuEmailKey]: true,
+                                        }));
+                                      } else {
+                                        showToast(res.error || 'Could not send reset email.');
+                                      }
+                                    } finally {
+                                      setSendingResetEmailKey(null);
+                                    }
+                                  }}
+                                  className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                                    hasSentReset
+                                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                                      : 'bg-[#FFF6FA] border border-[#A50050]/25 text-[#A50050] hover:bg-[#F9E4EF]'
+                                  }`}
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
+                                  <span>
+                                    {isSendingReset
+                                      ? 'Sending...'
+                                      : hasSentReset
+                                      ? 'Reset Link Sent (Resend)'
+                                      : 'Reset Password'}
+                                  </span>
+                                </button>
+                              )}
+
                               {stu.uid && isLocked ? (
                                 <button
                                   type="button"

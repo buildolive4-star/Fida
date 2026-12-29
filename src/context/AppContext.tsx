@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile as updateFirebaseProfile,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -108,6 +111,10 @@ interface AppContextValue {
     password: string
   ) => Promise<AuthActionResult>;
   resetPasswordByEmail: (email: string) => Promise<AuthActionResult>;
+  changeOwnPassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<AuthActionResult>;
   signInWithGoogle: () => Promise<FirebaseUser | null>;
   logout: () => Promise<void>;
 
@@ -117,7 +124,7 @@ interface AppContextValue {
     password: string,
     isFirstTimeSetup?: boolean
   ) => Promise<AuthActionResult>;
-  loginAsMainAdminWithGoogle: () => Promise<boolean>;
+  loginAsMainAdminWithGoogle: () => Promise<AuthActionResult>;
   loginAsCoAdmin: (name: string, password: string) => Promise<AuthActionResult>;
   exitAdminPanel: () => void;
   logoutAdminSession: () => Promise<void>;
@@ -424,8 +431,21 @@ function mapFirebaseAuthError(err: unknown, fallback: string): AuthActionResult 
   if (code === 'auth/weak-password') {
     return { ok: false, error: 'Password is too weak. Please use at least 6 characters.' };
   }
-  if (code === 'auth/invalid-email') {
+  if (code === 'auth/invalid-email' || code === 'auth/missing-email') {
     return { ok: false, error: 'Please enter a valid email address.' };
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return {
+      ok: false,
+      error: `Google Sign-In is not enabled on "${host}". Use Email & Password login inside the app (or tap "Send Password Setup / Reset Link" to set a password for your email).`,
+    };
+  }
+  if (code === 'auth/requires-recent-login') {
+    return {
+      ok: false,
+      error: 'For security, please sign out and sign back in before changing your password.',
+    };
   }
   if (code === 'auth/too-many-requests') {
     return { ok: false, error: 'Too many attempts. Please wait a minute and try again.' };
@@ -1599,18 +1619,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     try {
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      await cred.user.getIdToken(true);
       if (cred.user.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase()) {
+        try {
+          localStorage.setItem('ifda_main_admin_setup_done', '1');
+        } catch {
+          // ignore storage errors
+        }
         setAdminSession({
           role: 'main-admin',
           name: cred.user.displayName || 'IFDA Main Admin',
           email: MAIN_ADMIN_EMAIL,
           permissions: ALL_PERMISSIONS,
         });
-        showToast('Main Admin signed in! Open Admin Panel from Menu anytime.');
-      } else {
-        await claimSingleDeviceSession(cred.user);
-        showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
+        showToast('Main Admin verified! Opening Admin Panel.');
+        setHistory([{ screen: 'admin-dashboard' }]);
+        return { ok: true };
       }
+      await claimSingleDeviceSession(cred.user);
+      showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
       setHistory([{ screen: 'home' }]);
       return { ok: true };
     } catch (err) {
@@ -1694,15 +1721,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetPasswordByEmail = async (email: string): Promise<AuthActionResult> => {
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return { ok: false, error: 'Enter your registered email address first.' };
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid registered email address.' };
     }
     try {
+      auth.languageCode = 'en';
       await sendPasswordResetEmail(auth, cleanEmail);
       showToast(`Password reset link sent to ${cleanEmail}`);
       return { ok: true };
     } catch (err) {
       return mapFirebaseAuthError(err, 'Could not send password reset email.');
+    }
+  };
+
+  const changeOwnPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<AuthActionResult> => {
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      return { ok: false, error: 'Please sign in first to change your password.' };
+    }
+    if (currentPassword.length < 6) {
+      return { ok: false, error: 'Enter your current password (at least 6 characters).' };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'New password must be at least 6 characters long.' };
+    }
+    if (currentPassword === newPassword) {
+      return { ok: false, error: 'New password must be different from your current password.' };
+    }
+    try {
+      const credential = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, newPassword);
+      showToast('Password updated successfully!');
+      return { ok: true };
+    } catch (err) {
+      const code = getFirebaseErrorCode(err);
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        return {
+          ok: false,
+          error:
+            'Current password is incorrect (or your account uses Google Sign-In). Use "Send Password Reset Link" below to set a new password via email.',
+        };
+      }
+      return mapFirebaseAuthError(err, 'Could not update password.');
     }
   };
 
@@ -1716,6 +1780,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const code = getFirebaseErrorCode(err);
       if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
         showToast('Google popup was blocked or closed. Use Email & Password inside the app.');
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast('Google Sign-In is not authorized on this domain. Use Email & Password login.');
       } else {
         showToast('Use Email & Password login inside the app for mobile/APK reliability.');
       }
@@ -1771,6 +1837,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (isFirstTimeSetup) {
         await updateFirebaseProfile(cred.user, { displayName: 'IFDA Main Admin' }).catch(() => {});
       }
+      await cred.user.getIdToken(true);
 
       try {
         localStorage.setItem('ifda_main_admin_setup_done', '1');
@@ -1802,7 +1869,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ok: false,
           error:
-            'Password galat hai ya abhi set nahi hua hai. Agar pehli baar login kar rahe hain to upar "First-Time Setup" tab select karke naya password banayein, ya "Forgot Password?" use karein.',
+            'Password galat hai ya abhi set nahi hua hai. Niche "Send Password Setup / Reset Link" par tap karke helpifda@gmail.com ka password set/reset karein (Google-only account par bhi kaam karta hai).',
         };
       }
       if (isFirstTimeSetup && code === 'auth/email-already-in-use') {
@@ -1814,22 +1881,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ok: false,
           error:
-            'Is email par password pehle se ban chuka hai. Upar "Sign In" tab select karke apna password daalein, ya "Forgot Password?" se reset karein.',
+            'helpifda@gmail.com account pehle se bana hua hai. "Sign In" tab par apna password daalein — ya agar password yaad nahi / pehle Google se login kiya tha, toh "Send Password Setup / Reset Link" tap karke naya password set karein.',
         };
       }
       return mapFirebaseAuthError(err, 'Main Admin sign-in failed.');
     }
   };
 
-  const loginAsMainAdminWithGoogle = async (): Promise<boolean> => {
+  const loginAsMainAdminWithGoogle = async (): Promise<AuthActionResult> => {
     let user = auth.currentUser;
     if (!user || user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase()) {
-      user = await signInWithGoogle();
+      try {
+        const cred = await signInWithPopup(auth, googleProvider);
+        user = cred.user;
+      } catch (err) {
+        const code = getFirebaseErrorCode(err);
+        if (code === 'auth/unauthorized-domain') {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          return {
+            ok: false,
+            error: `Google Sign-In is blocked on "${host}" (not in Firebase Authorized Domains). Tap "Send Password Setup / Reset Link" below to set a password for ${MAIN_ADMIN_EMAIL} — password login works 100% in the app & APK!`,
+          };
+        }
+        if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
+          return {
+            ok: false,
+            error: 'Google popup was closed or blocked. Use Password login or tap "Send Password Setup / Reset Link" below.',
+          };
+        }
+        return mapFirebaseAuthError(err, 'Google Sign-In failed. Use Password login below.');
+      }
     }
-    if (!user) return false;
+    if (!user) {
+      return { ok: false, error: 'Google sign-in did not complete.' };
+    }
+    await user.getIdToken(true);
     if (user.email?.toLowerCase() !== MAIN_ADMIN_EMAIL.toLowerCase() || !isUserVerifiedInApp(user)) {
       showToast(`Access denied. Only ${MAIN_ADMIN_EMAIL} can sign in as Main Admin.`);
-      return false;
+      return {
+        ok: false,
+        error: `Access denied. Signed in as ${user.email || 'unknown'} — only ${MAIN_ADMIN_EMAIL} is Main Admin.`,
+      };
+    }
+    try {
+      localStorage.setItem('ifda_main_admin_setup_done', '1');
+    } catch {
+      // ignore
     }
     setAdminSession({
       role: 'main-admin',
@@ -1839,7 +1936,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     showToast('Main Admin verified! Opening Admin Panel.');
     setHistory([{ screen: 'admin-dashboard' }]);
-    return true;
+    return { ok: true };
   };
 
   const loginAsCoAdmin = async (
@@ -1889,6 +1986,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!user) {
         return { ok: false, error: 'Unable to start Co-Admin session.' };
       }
+
+      // Refresh auth token before Firestore Security Rules verify coAdmins/{usernameKey}
+      await user.getIdToken(true);
 
       // Firestore Security Rules strictly verify coAdmins/{usernameKey}.active == true && passHash == providedHash
       const adminDocRef = doc(db, 'admins', user.uid);
@@ -3385,6 +3485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginWithEmail,
         registerWithEmail,
         resetPasswordByEmail,
+        changeOwnPassword,
         signInWithGoogle,
         logout,
 
